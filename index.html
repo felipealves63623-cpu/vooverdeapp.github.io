@@ -398,7 +398,7 @@ $('#app').innerHTML=`
 <section id="s_eq">${sh(4,'Equipamento','eq')}<div id="eqw"></div></section>
 
 <section id="s_o">${sh(3,'Operações e receita','o')}<div id="ops"></div><button class="s" onclick="addOp()" style="width:100%">Adicionar operação</button><div class="sum" id="sumA"></div></section>
-<section id="s_v"><div class="sh"><h2>Valores para o relatório</h2><span class="ck" id="ck_v"></span></div><p class="hint" style="margin:0 0 10px">Opcional. Se você não preencher, o relatório do cliente sai sem a parte financeira.</p><div class="gr">${inp('R','vha','Valor por hectare (R$/ha)','n')}${inp('R','acob','Área cobrada (ha) — vazio = área aplicada','n')}${inp('R','desc','Desconto (R$)','n')}${inp('R','adic','Valor adicional (R$)','n')}<label>Resumo financeiro no relatório<select data-s="R" data-k="fincl"><option value="">Automático (aparece se houver valor por hectare)</option><option value="sim">Incluir resumo financeiro</option><option value="nao">Não incluir resumo financeiro</option></select></label></div><div class="fin" id="fin"></div></section>
+<section id="s_v"><div class="sh"><h2>Valores para o relatório</h2><span class="ck" id="ck_v"></span></div><p class="hint" style="margin:0 0 10px">Opcional. Se você não preencher, o relatório do cliente sai sem a parte financeira.</p><div class="gr">${inp('R','vha','Valor por hectare (R$/ha)','n')}${inp('R','acob','Área cobrada (ha) — vazio = área aplicada','n')}${inp('R','desc','Desconto (R$)','n')}${inp('R','adic','Valor adicional (R$)','n')}<label>Resumo financeiro no relatório<select data-s="R" data-k="fincl"><option value="">Automático (aparece se houver valor por hectare)</option><option value="sim">Incluir resumo financeiro</option><option value="nao">Não incluir resumo financeiro</option></select></label><label>Dados de pagamento (Pix) no relatório<select data-s="R" data-k="pgtoInc"><option value="">Automático (junto do resumo financeiro)</option><option value="sim">Incluir dados de pagamento</option><option value="nao">Não incluir dados de pagamento</option></select></label></div><p class="hint">Os dados de pagamento são cadastrados em Ajustes → Dados para pagamento.</p><div class="fin" id="fin"></div></section>
 <section id="s_m">${sh(5,'Mapas da área aplicada','m')}<button class="upb" onclick="$('#map').click()">Adicionar mapas</button><input type="file" accept="image/*" multiple id="map" hidden><div class="mg" id="mps"></div></section>
 <section id="s_f">${sh(6,'Fotos e registros','f')}<div class="two" style="margin:0"><button class="upb" style="flex:2" onclick="$('#fotos').click()">Adicionar fotos</button><button class="upb" style="flex:1" onclick="$('#cam').click()">Tirar foto</button></div><input type="file" accept="image/*" multiple id="fotos" hidden><input type="file" accept="image/*" capture="environment" id="cam" hidden><div class="mg" id="phs"></div><p class="hint" id="szi"></p></section>`;
 const fbar=()=>`<div class="gr"><label>De<input type="date" data-f="a" oninput="sf('a',this.value)"></label><label>Até<input type="date" data-f="b" oninput="sf('b',this.value)"></label></div><div class="qk"><button class="s" onclick="per('mes')">Este mês</button><button class="s" onclick="per('ant')">Mês passado</button><button class="s" onclick="per('ano')">Este ano</button><button class="s" onclick="per('')">Todo o período</button></div><label>Situação<select data-f="st" onchange="sf('st',this.value)"><option value="">Todas</option><option>Em andamento</option><option>Finalizada</option></select></label>`;
@@ -408,8 +408,14 @@ $('#p_r').innerHTML=`<div id="mrel"></div><section>${fbar()}</section><div id="r
 $('#p_a').innerHTML=`<section><h2>Empresa</h2><div class="gr">${inp('C','nome','Nome da empresa')}${inp('C','tel','Telefone / contato','tel')}${inp('C','mail','E-mail ou site (opcional)')}${inp('C','cnpj','CNPJ da empresa')}${inp('C','end','Endereço')}${inp('C','reg','Registro / licença do operador')}</div>
 <label style="margin-top:10px">Logomarca<input type="file" accept="image/*" id="logo"></label><div class="pw" style="margin-top:8px" id="logoW" hidden><img id="logoPv" style="max-height:80px"></div>
 <button class="s" onclick="S.C.logo='';cfgDirty();rLogo();save()" style="margin-top:6px">Usar a logo padrão (Voo Verde)</button>
-<p class="hint">Empresa e logo ficam salvas neste aparelho para os próximos relatórios. Sem logo enviada, o app usa a logo da Voo Verde nos relatórios e como ícone. A logo também vira o ícone do app: depois de trocá-la, remova o app da tela inicial e adicione de novo.</p></section><section><h2>Backup dos dados</h2><p style="margin-top:0;color:var(--gy);font-size:calc(13px*var(--fs,1))">Guarde uma cópia dos relatórios, da empresa e do histórico. Use para trocar de aparelho ou antes de limpar o navegador.</p><div class="two" style="margin:0"><button onclick="expo()">Exportar backup</button><button class="s" onclick="$('#bk').click()">Importar backup</button></div><input type="file" id="bk" accept=".json,application/json" hidden onchange="impo(this.files[0]);this.value=''"><p class="hint" id="stg"></p></section><section><h2>Nuvem da equipe</h2><p id="who" style="margin:0 0 4px;color:var(--gy)"></p><p id="syn" class="hint" style="margin:0 0 10px"></p><div class="two" style="margin:0"><button onclick="sync(1)">Sincronizar agora</button><button class="s" onclick="sair()">Sair</button></div><p class="hint">Os dados são salvos neste aparelho e enviados à nuvem automaticamente. Ao sair, os dados são apagados deste aparelho (continuam na nuvem).</p></section>`;
-function rLogo(){const e=$('#logoPv');e.src=logoSrc();$('#logoW').hidden=false;icone()}
+<p class="hint">Empresa e logo ficam salvas neste aparelho para os próximos relatórios. Sem logo enviada, o app usa a logo da Voo Verde nos relatórios e como ícone. A logo também vira o ícone do app: depois de trocá-la, remova o app da tela inicial e adicione de novo.</p></section><section><h2>Dados para pagamento</h2><p class="hint" style="margin:0 0 10px">Opcional. Aparecem no relatório do cliente, logo depois do resumo financeiro, para ele pagar por Pix ou transferência. Ficam salvos neste aparelho e na nuvem da equipe.</p><div class="gr"><label>Tipo da chave Pix<select data-s="C" data-k="pixTipo"><option value="">Não informar</option><option>CNPJ</option><option>CPF</option><option>Telefone</option><option>E-mail</option><option>Chave aleatória</option></select></label>${inp('C','pix','Chave Pix')}${inp('C','pixNome','Favorecido (nome no banco)')}${inp('C','banco','Banco (opcional)')}${inp('C','conta','Agência e conta (opcional)')}</div>
+<button class="s" onclick="pixCnpj()" style="margin-top:8px">Usar o CNPJ da empresa como chave Pix</button>
+<label style="margin-top:10px">QR Code do Pix (imagem)<input type="file" accept="image/*" id="pixqr"></label><div class="pw" style="margin-top:8px" id="pixqrW" hidden><img id="pixqrPv" alt="QR Code do Pix" style="max-height:170px;background:#fff"></div>
+<button class="s" onclick="S.C.pixQr='';cfgDirty();rPixQr();save()" style="margin-top:6px">Remover QR Code</button>
+<p class="hint">Para o QR Code, use a imagem que o app do seu banco gera em Pix → Receber (compartilhar ou salvar o QR Code). Prefira uma imagem só com o QR Code, sem o resto da tela. Se não enviar o QR Code, a chave Pix e os dados acima já saem no relatório.</p></section><section><h2>Backup dos dados</h2><p style="margin-top:0;color:var(--gy);font-size:calc(13px*var(--fs,1))">Guarde uma cópia dos relatórios, da empresa e do histórico. Use para trocar de aparelho ou antes de limpar o navegador.</p><div class="two" style="margin:0"><button onclick="expo()">Exportar backup</button><button class="s" onclick="$('#bk').click()">Importar backup</button></div><input type="file" id="bk" accept=".json,application/json" hidden onchange="impo(this.files[0]);this.value=''"><p class="hint" id="stg"></p></section><section><h2>Nuvem da equipe</h2><p id="who" style="margin:0 0 4px;color:var(--gy)"></p><p id="syn" class="hint" style="margin:0 0 10px"></p><div class="two" style="margin:0"><button onclick="sync(1)">Sincronizar agora</button><button class="s" onclick="sair()">Sair</button></div><p class="hint">Os dados são salvos neste aparelho e enviados à nuvem automaticamente. Ao sair, os dados são apagados deste aparelho (continuam na nuvem).</p></section>`;
+function rLogo(){const e=$('#logoPv');e.src=logoSrc();$('#logoW').hidden=false;icone();rPixQr()}
+function rPixQr(){const e=$('#pixqrPv'),w=$('#pixqrW');if(!e||!w)return;if(S.C.pixQr){e.src=S.C.pixQr;w.hidden=false}else{e.removeAttribute('src');w.hidden=true}}
+function pixCnpj(){const c=(S.C.cnpj||'').trim();if(!c){toast('Preencha o CNPJ da empresa primeiro');return}S.C.pixTipo='CNPJ';S.C.pix=c;cfgDirty();syncF();save();toast('Chave Pix definida com o CNPJ')}
 const imgKB=()=>{let b=0;[...S.R.mapas,...S.R.fotos].forEach(x=>b+=x.src.length*.75);return b};
 function szUp(){const m=imgKB()/1048576,e=$('#szi');e.textContent=S.R.fotos.length||S.R.mapas.length?'Imagens neste relatório: '+S.R.mapas.length+' mapa(s) e '+S.R.fotos.length+' foto(s) · aprox. '+m.toFixed(1).replace('.',',')+' MB (as imagens são reduzidas automaticamente)':''}
 const imgCard=(k,i,L,ph)=>`<div class="ph"><div class="pw"><img src="${L[i].src}" alt=""></div><label>${k=='mapas'?'Legenda do mapa '+(i+1):'Legenda da foto '+(i+1)}<input data-${k=='mapas'?'m':'p'}="${i}" placeholder="${ph}" value="${esc(L[i].leg)}"></label><div class="ra"><button class="s" ${i?'':'disabled'} onclick="mv('${k}',${i},-1)">Subir</button><button class="s" ${i<L.length-1?'':'disabled'} onclick="mv('${k}',${i},1)">Descer</button><button class="d" onclick="rm('${k}',${i})">Remover</button></div></div>`;
@@ -536,6 +542,7 @@ else if(d.m!=null){S.R.mapas[d.m].leg=t.value;save()}
 else if(d.e){const x=EMP.find(z=>z.id==d.id);if(x){x[d.e]=t.value;saveE();rEsum()}}});
 document.addEventListener('change',e=>{const t=e.target,s=t.dataset.s;if(t.dataset.k!='cliente'||(s!='R'&&s!='Q'))return;const v=nt(t.value);if(!v)return;const X=S[s],m=[...Object.values(IX),...Object.values(OQ)].filter(r=>nt(r.cliente)==v&&r.id!=X.id).sort((a,b)=>(b.data||'').localeCompare(a.data||''))[0];if(!m)return;let c=0;(s=='R'?['ctel','regiao']:['doc','ctel','regiao','email']).forEach(k=>{const mv=k=='regiao'?rgn(m):m[k];if(!X[k]&&mv){X[k]=mv;c++}});if(c){syncF();if(s=='R'){calc();save()}else{calcQ();saveQ()}toast('Dados do cliente preenchidos')}});
 $('#logo').onchange=async e=>{const f=e.target.files[0];if(f){const s=await rd(f,500,.9,f.type=='image/png');if(s){S.C.logo=s;cfgDirty();rLogo();save()}else toast('Não foi possível ler a imagem')}e.target.value=''};
+$('#pixqr').onchange=async e=>{const f=e.target.files[0];if(f){const s=await rd(f,640,.92,true);if(s){S.C.pixQr=s;cfgDirty();rPixQr();save()}else toast('Não foi possível ler a imagem')}e.target.value=''};
 $('#map').onchange=e=>{addImgs('mapas',e.target.files);e.target.value=''};
 $('#fotos').onchange=e=>{addImgs('fotos',e.target.files);e.target.value=''};
 $('#cam').onchange=e=>{addImgs('fotos',e.target.files);e.target.value=''};
@@ -555,6 +562,16 @@ const LOGO_MARK='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAAFcCAMAAADS0
 let LIM=null;
 const logoSrc=()=>S.C.logo||LOGO_MARK;
 async function ldLogo(){try{LIM=await ld(logoSrc())}catch(e){LIM=null}return LIM}
+/* Dados para pagamento (Ajustes): devolve null se nada foi cadastrado. O CNPJ sozinho nao conta. */
+function payRows(C){const t=(C.pixTipo||'').trim(),k=(C.pix||'').trim(),b=(C.banco||'').trim(),a=(C.conta||'').trim(),q=C.pixQr||'',c=(C.cnpj||'').trim();
+if(!(k||b||a||q))return null;
+const r=[],fav=(C.pixNome||'').trim()||(C.nome||'').trim();
+if(fav)r.push(['FAVORECIDO',fav]);
+if(k)r.push(['CHAVE PIX'+(t?' ('+t.toUpperCase()+')':''),k]);
+if(c&&c!==k)r.push(['CNPJ',c]);
+if(b)r.push(['BANCO',b]);
+if(a)r.push(['AGÊNCIA / CONTA',a]);
+return{rows:r,qr:q}}
 /* Cabeçalho padrão dos relatórios: mesmo visual do topo do app (faixa azul-escura + filete laranja + logo em selo branco) */
 function brand(g,w,pad,C,title,sub,meta){const bh=92,bs=56,bx=pad,by=(bh-bs)/2;
 g.fillStyle=GR;g.fillRect(0,0,w,bh);g.fillStyle=RP_ACC;g.fillRect(0,bh,w,3);
@@ -627,6 +644,13 @@ for(let i=0;i<R.fotos.length;i+=2){const pr=R.fotos.slice(i,i+2),ims=await Promi
 ims.forEach((im,j)=>{const r=Math.min(fw/im.width,200/im.height),w=im.width*r,h=im.height*r;g.drawImage(im,M+j*(fw+16)+(fw-w)/2,y+(200-h)/2,w,h);ls[j].forEach((l,k)=>txt(l,M+j*(fw+16)+fw/2,y+206+k*13,10,GY,'italic','center'))});y+=216+ch}}
 if(R.fincl!='nao'&&n(R.vha)>0){sec('Resumo financeiro');tbl(['Descrição','Valor'],[['Valor por hectare',brl(n(R.vha))],['Área cobrada',fmt(f.ac)+' ha'],['Valor total do serviço',brl(f.tot)],['Desconto','- '+brl(n(R.desc))],['Valor adicional','+ '+brl(n(R.adic))]],[.7,.3],['l','r']);
 need(80);rr(M,y,W-2*M,58,12,GR);txt('VALOR FINAL DO SERVIÇO',M+14,y+11,10,RP_MUT,'bold');txt(brl(f.fin),M+14,y+29,20,'#fff','bold');y+=72}
+{const pg=payRows(C);if(pg&&R.pgtoInc!='nao'&&(R.pgtoInc=='sim'||(R.fincl!='nao'&&n(R.vha)>0))){
+const qi=pg.qr?await ld(pg.qr):null,qs=qi&&qi.width?176:0,lw=pg.rows.length&&qs?W-2*M-qs-14:W-2*M;
+const ls=pg.rows.map(r=>wrap(r[1],lw-30,12,'normal')),hs=ls.map(l=>l.length*15+34),th=Math.max(hs.reduce((a,b)=>a+b,0),qs?qs+16:0);
+need(th+70);sec('Dados para pagamento');
+let yy=y;pg.rows.forEach((r,i)=>{rr(M,yy,lw,hs[i]-8,10,RP_LT2);txt(r[0],M+12,yy+9,9,GY,'bold');ls[i].forEach((l,k)=>txt(l,M+12,yy+24+k*15,12,RP_TX));yy+=hs[i]});
+if(qs){const x0=pg.rows.length?W-M-qs:(W-qs)/2,m=qs-24,r=Math.min(m/qi.width,m/qi.height),w=qi.width*r,h=qi.height*r;rr(x0,y,qs,qs+16,10,'#fff');g.strokeStyle=BD;g.lineWidth=1;g.strokeRect(x0+.5,y+.5,qs-1,qs+15);g.imageSmoothingQuality='high';g.drawImage(qi,x0+(qs-w)/2,y+12+(m-h)/2,w,h);txt('Pague pelo QR Code',x0+qs/2,y+qs-6,10,GY,'bold','center')}
+y+=th+10}}
 need(100);y+=50;g.strokeStyle=RP_TX;const sw=(W-2*M)/2-20;
 [0,1].forEach(j=>{const x0=M+j*(sw+40);g.beginPath();g.moveTo(x0,y);g.lineTo(x0+sw,y);g.stroke();txt(j?(R.cliente||'Cliente'):'Responsável',x0+sw/2,y+6,11,RP_TX,'bold','center');txt(j?'Cliente / Contratante':C.nome||'Prestador do serviço',x0+sw/2,y+22,10,GY,'normal','center')});
 }
@@ -977,11 +1001,13 @@ async function dlMedia(h){const b=await(await chk(await api('/storage/v1/object/
 async function pack(o,kind){const c=JSON.parse(JSON.stringify(o));
 const one=async x=>{if(!x.src)return x;x.h=x.h||await sha(x.src);await upl(x.h,x.src);delete x.src;return x};
 if(kind=='rel')for(const k of['fotos','mapas'])c[k]=await Promise.all((c[k]||[]).map(one));
-if(kind=='cfg'&&c.logo){c.logoH=await sha(c.logo);await upl(c.logoH,c.logo);delete c.logo}return c}
+if(kind=='cfg'&&c.logo){c.logoH=await sha(c.logo);await upl(c.logoH,c.logo);delete c.logo}
+if(kind=='cfg'&&c.pixQr){c.pixQrH=await sha(c.pixQr);await upl(c.pixQrH,c.pixQr);delete c.pixQr}return c}
 async function unpack(d,old){const c=JSON.parse(JSON.stringify(d));
 const one=async(x,oa)=>{if(!x.h||x.src)return x;const o=(oa||[]).find(y=>y.h==x.h&&y.src);x.src=o?o.src:await dlMedia(x.h);return x};
 for(const k of['fotos','mapas'])if(c[k])c[k]=await Promise.all(c[k].map(x=>one(x,old&&old[k])));
-if(c.logoH){c.logo=(old&&old.logo&&await sha(old.logo)==c.logoH)?old.logo:await dlMedia(c.logoH);delete c.logoH}return c}
+if(c.logoH){c.logo=(old&&old.logo&&await sha(old.logo)==c.logoH)?old.logo:await dlMedia(c.logoH);delete c.logoH}
+if(c.pixQrH){c.pixQr=(old&&old.pixQr&&await sha(old.pixQr)==c.pixQrH)?old.pixQr:await dlMedia(c.pixQrH);delete c.pixQrH}return c}
 async function push(){for(const id of Object.keys(PQ)){const k=PQ[id],v=PV[id];let row;
 if(String(k)=='del')row={id,kind:id[0]=='r'?'rel':'orc',data:{},deleted:true};
 else if(id=='emp'){row={id,kind:'cfg',data:{list:EMP,ts:EMPTS},deleted:false}}else if(id=='voos'){row={id,kind:'cfg',data:{list:VOOS,ts:VTS},deleted:false}}
