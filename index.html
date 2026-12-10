@@ -866,7 +866,7 @@ const L=agL(),x=AGE&&L.find(v=>v.id==AGE),it=x||{id:'a'+Date.now().toString(36)+
 function agEd(id){AGE=id;rAg();scrollTo(0,0)}function agCan(){AGE=null;rAg()}
 function agTg(id){const x=agL().find(v=>v.id==id);if(!x)return;x.f=x.f?0:1;x.ts=Date.now();agSave();rAg()}
 function agDel(id){const L=agL(),i=L.findIndex(v=>v.id==id);if(i<0||!confirm('Excluir "'+L[i].cli+'" da agenda?'))return;L.splice(i,1);if(AGE==id)AGE=null;agSave();rAg()}
-const TN={f:'Relatório',q:'Orçamento',b:'Buscar',r:'Resumo',n:'Análise',e:'Equipe',a:'Ajustes',g:'Agenda'},hdr=()=>{const e=$('#num');if(e)e.textContent=TN[TB]||'Relatório'};
+const TN={f:'Relatório',q:'Orçamento',b:'Buscar',r:'Resumo',n:'Voos',e:'Equipe',a:'Ajustes',g:'Agenda'},hdr=()=>{const e=$('#num');if(e)e.textContent=TN[TB]||'Relatório'};
 const saveQ=()=>{DQ=1;pill('Editando…');clearTimeout(tsq);tsq=setTimeout(()=>sq(true),5000);clearTimeout(tq);tq=setTimeout(async()=>{await dbs('qdraft',S.Q);pill('Rascunho salvo '+hm())},700)};
 async function sq(silent){const Q=S.Q;if(!Q||!Q.id)return;if(silent&&(!DQ||(!Q.cliente&&!rgn(Q))))return;Q.ts=Date.now();OQ[Q.id]=JSON.parse(JSON.stringify(Q));await dbs('orc',OQ);pend('q:'+Q.id,'orc');await dbs('qdraft',Q);DQ=0;rDL();pill('Orçamento salvo '+hm());if(!silent)toast('Orçamento salvo');rQN()}
 function rQN(){const e=$('#chips [data-qs=l] i');if(e)e.textContent=Object.keys(OQ).length}
@@ -1258,6 +1258,7 @@ const o={id:tm+'|'+g(r,'sn')+'|'+g(r,'ac'),d:m[1],ini:m[2],fim:m[3],ac:String(g(
 if(o.ha>0&&o.vol>0&&o.min>0)V.push(o);else ign++}
 if(!V.length)throw new Error(ign?'Todos os voos estão zerados (tempo, área ou calda)':'Nenhum voo encontrado na planilha');return{voos:V,unit,ign}}
 async function parseSF(buf,name){const rows=/\.csv$/i.test(name||'')?csvRows(new TextDecoder().decode(buf)):sheetRows(await unzip(buf));return sfFlights(rows)}
+window.parseSF=parseSF;
 /* ---------- módulo independente: voos importados do Smart Farm ---------- */
 const K=v=>v.d+'|'+v.ini+'|'+v.fim+'|'+v.ac;
 const r2=v=>String(Math.round(v*100)/100).replace('.',','),r1=v=>String(Math.round(v*10)/10).replace('.',',');
@@ -1324,66 +1325,153 @@ rVo();
 })();
 </script>
 <script>
-/* ---------- aba Análise (uso interno, não vai no PDF do cliente) ---------- */
+/* ---------- aba Voos: relatórios de voo (ha/h por drone, paradas e PDF) ---------- */
 (()=>{
-let AID=null;
 const tm=s=>{const p=String(s||'').split(':');return(+p[0]||0)*60+(+p[1]||0)};
-const hh=m=>{m=Math.round(m);return Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')};
-const rate=(ha,min)=>min>0?ha/(min/60):0;
-function stat(V){const days={};V.forEach(v=>{(days[v.d]=days[v.d]||[]).push([tm(v.ini),tm(v.fim)])});let janela=0,uni=0;
-for(const d in days){const a=days[d].sort((x,y)=>x[0]-y[0]);janela+=Math.max(...a.map(x=>x[1]))-a[0][0];let c=a[0].slice();for(const x of a.slice(1)){if(x[0]<=c[1])c[1]=Math.max(c[1],x[1]);else{uni+=c[1]-c[0];c=x.slice()}}uni+=c[1]-c[0]}
-const L=V.filter(v=>v.kind=='liq'),ha=V.reduce((s,v)=>s+v.ha,0),min=V.reduce((s,v)=>s+v.min,0),lh=L.reduce((s,v)=>s+v.ha,0),lv=L.reduce((s,v)=>s+v.vol,0);
-return{n:V.length,ha,vol:V.reduce((s,v)=>s+v.vol,0),min,janela,idle:Math.max(0,janela-uni),lha:lh?lv/lh:0,liq:L.length>0}}
-const pausaMax=()=>{const c=(S.C&&S.C.estilos)||{};return c.pausa??30};
-const paradas=V=>{const g={};V.forEach(v=>(g[v.d+'|'+(v.ac||'—')]=g[v.d+'|'+(v.ac||'—')]||[]).push(v));let t=0;const m=pausaMax();Object.values(g).forEach(a=>{a.sort((x,y)=>tm(x.ini)-tm(y.ini));for(let i=1;i<a.length;i++){const gp=tm(a[i].ini)-tm(a[i-1].fim);if(gp>=0)t+=Math.min(gp,m)}});return t};
-const rateP=V=>{const ha=V.reduce((s,v)=>s+v.ha,0),mn=V.reduce((s,v)=>s+v.min,0)+paradas(V);return mn>0?ha/(mn/60):0};
-const rateT=V=>{const ha=V.reduce((s,v)=>s+v.ha,0),m=pausaMax(),dd={};V.forEach(v=>(dd[v.d]=dd[v.d]||[]).push([tm(v.ini),tm(v.fim)]));let mn=0;Object.values(dd).forEach(a=>{a.sort((x,y)=>x[0]-y[0]);let c=a[0].slice();for(const x of a.slice(1)){if(x[0]-c[1]<=m)c[1]=Math.max(c[1],x[1]);else{mn+=c[1]-c[0];c=x.slice()}}mn+=c[1]-c[0]});return mn>0?ha/(mn/60):0};
-const avg=(V,k)=>{const a=V.map(v=>v[k]).filter(x=>x>0);return a.length?a.reduce((s,x)=>s+x,0)/a.length:0};
-const all=()=>[...Object.values(IX).filter(r=>r.id!=S.R.id),S.R].filter(r=>(r.voos||[]).length);
-$('.tabs [data-t=e]').insertAdjacentHTML('beforebegin','<button data-t="n" onclick="go(\'n\')"><svg viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>Análise</button>');
+const hh=m=>{m=Math.round(m||0);return Math.floor(m/60)+'h'+String(m%60).padStart(2,'0')};
+const hm=m=>String(Math.floor(m/60)%24).padStart(2,'0')+':'+String(Math.round(m%60)).padStart(2,'0');
+const f1=v=>fmt(v||0);
+const DEF_PAUSA='30';
+let FV=null;
+const lista=()=>{S.C.frep=Array.isArray(S.C.frep)?S.C.frep:[];return S.C.frep};
+const get=()=>lista().find(r=>r.id==FV);
+const save=()=>{cfgDirty();dbs('co',S.C)};
+const limite=r=>String(r.pausa??'').trim()===''?null:Math.max(0,n(r.pausa));
+
+/* ----- cálculo: cada drone separado; do primeiro ao último voo de cada dia, sem as pausas longas ----- */
+function calc(rep){
+const P=limite(rep),dr={};
+(rep.voos||[]).forEach(([d,ini,fim,ac,ha,min])=>{const s=tm(ini);let e=tm(fim);if(e<s)e+=1440;const k=ac||'—';(dr[k]=dr[k]||{nome:k,L:[]}).L.push({d,s,e,ha:+ha||0,min:+min||0})});
+return Object.values(dr).map(D=>{
+const days={};D.L.forEach(v=>(days[v.d]=days[v.d]||[]).push(v));
+const R={nome:D.nome,n:D.L.length,ha:0,fly:0,janela:0,efet:0,stop:0,nstop:0,ign:0,nign:0,dias:[]};
+Object.keys(days).sort().forEach(d=>{
+const a=days[d].sort((x,y)=>x.s-y.s||x.e-y.e);
+let first=a[0].s,last=a[0].e,run=a[0].e,stop=0,ns=0,ign=0,ni=0,ha=0,fly=0;
+a.forEach((v,i)=>{ha+=v.ha;fly+=v.min;if(i){const gp=v.s-run;if(gp>0){if(P!=null&&gp>P){ign+=gp;ni++}else{stop+=gp;ns++}}}run=Math.max(run,v.e);last=Math.max(last,v.e)});
+const janela=last-first,efet=janela-ign;
+R.dias.push({d,n:a.length,first,last,ha,fly,janela,efet,stop,ns,ign,ni,rate:efet>0?ha/(efet/60):0,avg:ns?stop/ns:0})});
+R.dias.forEach(x=>{R.ha+=x.ha;R.fly+=x.fly;R.janela+=x.janela;R.efet+=x.efet;R.stop+=x.stop;R.nstop+=x.ns;R.ign+=x.ign;R.nign+=x.ni});
+R.rate=R.efet>0?R.ha/(R.efet/60):0;R.avg=R.nstop?R.stop/R.nstop:0;R.first=R.dias[0].first;R.last=R.dias[R.dias.length-1].last;
+return R}).sort((a,b)=>a.nome.localeCompare(b.nome,'pt-BR',{numeric:true}))}
+window._frCalc=calc;
+
+/* ----- telas ----- */
+const per=r=>{const ds=[...new Set((r.voos||[]).map(v=>v[0]))].sort();return ds.length?(ds.length>1?dt(ds[0])+' a '+dt(ds[ds.length-1]):dt(ds[0])):''};
+function listaHTML(){const L=lista().slice().sort((a,b)=>(b.criado||0)-(a.criado||0));
+return `<section><button style="width:100%" onclick="fvNew()">Criar relatório de voos</button><p class="hint">Informe a velocidade média e o estilo de voo, importe os voos e veja os hectares por hora de cada drone, o tempo de parada e gere o PDF.</p></section>`
++(L.length?L.map(r=>{const R=calc(r),ha=R.reduce((s,x)=>s+x.ha,0),nv=R.reduce((s,x)=>s+x.n,0);
+return `<div class="vf"><span><b>${esc(r.nome||'Relatório de voos')}</b><br><small>${new Date(r.criado||Date.now()).toLocaleDateString('pt-BR')}${r.estilo?' · '+esc(r.estilo):''}${String(r.vel||'').trim()?' · '+esc(r.vel)+' km/h':''}<br>${nv?nv+' voo(s) · '+R.length+' drone(s) · '+f1(ha)+' ha':'Nenhum voo importado'}</small></span><span style="display:flex;gap:6px;flex-direction:column"><button class="s" style="padding:6px 10px;font-size:calc(12px*var(--fs,1))" onclick="fvOpen('${r.id}')">Abrir</button><button class="d" style="padding:6px 10px;font-size:calc(12px*var(--fs,1))" onclick="fvDel('${r.id}')">Remover</button></span></div>`}).join('')
+:'<div class="em">Nenhum relatório de voos criado ainda.<br>Toque em Criar relatório de voos.</div>')}
+function resHTML(rep){const R=calc(rep);
+if(!R.length)return '<div class="em">Nenhum voo importado ainda.<br>Toque em Importar voos.</div>';
+const ha=R.reduce((s,x)=>s+x.ha,0),nv=R.reduce((s,x)=>s+x.n,0),P=limite(rep);
+return `<div class="kp"><div>Voos<b>${nv}</b></div><div>Drones<b>${R.length}</b></div><div>Área<b>${f1(ha)} ha</b></div></div>`
++R.map(x=>{const um=x.dias.length==1;
+return `<div class="rc"><div class="rt"><b>${esc(x.nome)}</b><span class="cnt">${x.n} voo(s)</span></div>
+<div style="font-size:calc(26px*var(--fs,1));font-weight:800;color:var(--hd);margin:4px 0">${f1(x.rate)} ha/h</div>
+<div class="rm">${f1(x.ha)} ha em ${hh(x.efet)} (do primeiro ao último voo${x.nign?', sem as pausas ignoradas':''})</div>
+<div class="ov"><table class="tb">
+<tr><td>${um?'Primeiro voo':'Dias de voo'}</td><td class="r">${um?hm(x.first):x.dias.length}</td></tr>
+${um?`<tr><td>Último voo</td><td class="r">${hm(x.last)}</td></tr>`:''}
+<tr><td>Tempo entre o primeiro e o último voo</td><td class="r">${hh(x.janela)}</td></tr>
+<tr><td>Pausas ignoradas${P!=null?' (acima de '+f1(P)+' min)':''}</td><td class="r">${x.nign?x.nign+' · '+hh(x.ign):'nenhuma'}</td></tr>
+<tr><td>Tempo considerado</td><td class="r">${hh(x.efet)}</td></tr>
+<tr><td>Tempo voando</td><td class="r">${hh(x.fly)}</td></tr>
+<tr><td>Tempo de parada</td><td class="r">${hh(x.stop)}</td></tr>
+<tr><td>Parada média</td><td class="r">${x.nstop?f1(x.avg)+' min ('+x.nstop+(x.nstop==1?' parada':' paradas')+')':'—'}</td></tr>
+</table></div>
+${um?'':`<details style="margin-top:8px"><summary>Dia a dia</summary><div class="ov"><table class="tb"><tr><th>Dia</th><th class="r">Primeiro</th><th class="r">Último</th><th class="r">Área</th><th class="r">ha/h</th><th class="r">Parada média</th></tr>${x.dias.map(d=>`<tr><td>${dt(d.d)}</td><td class="r">${hm(d.first)}</td><td class="r">${hm(d.last)}</td><td class="r">${f1(d.ha)}</td><td class="r">${f1(d.rate)}</td><td class="r">${d.ns?f1(d.avg)+' min':'—'}</td></tr>`).join('')}</table></div></details>`}
+</div>`}).join('')
++`<button style="width:100%;margin:4px 0 12px;min-height:48px" onclick="fvPDF()">Gerar relatório em PDF</button>`}
+function formHTML(r){
+return `<div class="qk" style="margin:0 0 10px"><button class="s" onclick="fvBack()">Voltar</button></div>
+<section><h2>Dados do relatório</h2><div class="gr">
+<label>Nome (opcional)<input value="${esc(r.nome)}" placeholder="Ex.: Fazenda Boa Vista" oninput="fvSet('nome',this.value)"></label>
+<label>Velocidade média (km/h)<input inputmode="decimal" value="${esc(r.vel)}" oninput="fvSet('vel',this.value)"></label>
+<label>Estilo de voo<input value="${esc(r.estilo)}" placeholder="Escreva o estilo do voo" oninput="fvSet('estilo',this.value)"></label>
+<label>Ignorar paradas acima de (min)<input inputmode="numeric" value="${esc(r.pausa)}" oninput="fvSet('pausa',this.value)"></label></div>
+<p class="hint">Parada é o intervalo entre o fim de um voo e o início do próximo do mesmo drone. As paradas acima desse limite (almoço, por exemplo) saem do cálculo. Deixe vazio para não ignorar nenhuma.</p></section>
+<section><h2>Voos</h2><button style="width:100%" onclick="fvPick()">Importar voos</button><p class="hint" id="fv_inf">${infoVoos(r)}</p>${(r.voos||[]).length?`<button class="d" style="width:100%;margin-top:8px" onclick="fvClear()">Remover os voos importados</button>`:''}</section>
+<div id="fv_res">${resHTML(r)}</div>`}
+const infoVoos=r=>{const nv=(r.voos||[]).length;return nv?nv+' voo(s) importado(s) · '+per(r)+'. Importar outra planilha soma aos voos atuais, sem repetir os que já estão aqui.':'Importe a planilha de voos do Smart Farm (.xlsx ou .csv).'};
+function rView(){const el=$('#p_n');if(!el)return;const r=FV&&get();el.innerHTML=r?formHTML(r):listaHTML()}
+function rRes(){const r=get(),el=$('#fv_res');if(r&&el)el.innerHTML=resHTML(r)}
+
+/* ----- ações ----- */
+window.fvNew=()=>{const r={id:'fv'+Date.now().toString(36)+Math.random().toString(36).slice(2,5),criado:Date.now(),nome:'',vel:'',estilo:'',pausa:DEF_PAUSA,voos:[]};lista().push(r);save();FV=r.id;rView();scrollTo(0,0)};
+window.fvOpen=id=>{FV=id;rView();scrollTo(0,0)};
+window.fvBack=()=>{clearTimeout(window.fvSet.t);if(FV)save();FV=null;rView();scrollTo(0,0)};
+window.fvDel=id=>{const r=lista().find(x=>x.id==id);if(!r||!confirm('Remover este relatório de voos?\n\n'+(r.nome||'Relatório de voos')+'\n\nEsta ação não pode ser desfeita.'))return;S.C.frep=lista().filter(x=>x.id!=id);save();rView()};
+window.fvSet=(k,v)=>{const r=get();if(!r)return;r[k]=v;if(k=='pausa')rRes();clearTimeout(window.fvSet.t);window.fvSet.t=setTimeout(save,500)};
+window.fvClear=()=>{const r=get();if(!r||!(r.voos||[]).length||!confirm('Remover os '+r.voos.length+' voos importados deste relatório?'))return;r.voos=[];save();rView()};
+const fin=document.createElement('input');fin.type='file';fin.accept='.xlsx,.csv';fin.hidden=true;document.body.append(fin);
+window.fvPick=()=>fin.click();
+fin.onchange=async e=>{const f=e.target.files[0];e.target.value='';const r=get();if(!f||!r)return;busy('Lendo planilha…');await tick();
+try{const x=await parseSF(await f.arrayBuffer(),f.name);busy();addV(r,x)}catch(err){busy();alert('Não consegui ler a planilha: '+err.message)}};
+function addV(r,x){r.voos=r.voos||[];const have=new Set(r.voos.map(v=>v[0]+'|'+v[1]+'|'+v[2]+'|'+v[3]));let add=0,dup=0;
+x.voos.forEach(v=>{const k=v.d+'|'+v.ini+'|'+v.fim+'|'+(v.ac||'');if(have.has(k)){dup++;return}have.add(k);r.voos.push([v.d,v.ini,v.fim,v.ac||'',Math.round(v.ha*1000)/1000,Math.round(v.min*100)/100]);add++});
+clearTimeout(window.fvSet.t);save();rView();
+toast(add+' voo(s) importado(s)'+(dup?' · '+dup+' repetido(s) ignorado(s)':'')+(x.ign?' · '+x.ign+' zerado(s) ignorado(s)':''))}
+
+/* ----- PDF A4 ----- */
+function pages(rep,R){const AW=794,AH=1123,k=2,X=36,CW=AW-2*X,GAP=12,J=[],P=limite(rep);let cv,g,y;
+const t=(s,x,yy,sz,col,wt,al,mw)=>{g.font=`${wt||'normal'} ${sz}px ${FN}`;g.fillStyle=col;g.textAlign=al||'left';g.fillText(String(s),x,yy,mw||1e4)};
+const fin=()=>{const u=atob(cv.toDataURL('image/jpeg',.92).split(',')[1]),jp=new Uint8Array(u.length);for(let i=0;i<u.length;i++)jp[i]=u.charCodeAt(i);J.push({width:cv.width,height:cv.height,jp});cv.width=cv.height=0};
+const np=()=>{if(cv)fin();cv=document.createElement('canvas');cv.width=AW*k;cv.height=AH*k;g=cv.getContext('2d');g.scale(k,k);g.fillStyle='#fff';g.fillRect(0,0,AW,AH);g.fillStyle=GR;g.fillRect(0,0,AW,8);g.fillStyle=RP_ACC;g.fillRect(0,8,AW,3);g.textBaseline='top';y=36};
+const need=h=>{if(y+h>AH-40)np()};
+const rr=(x,yy,w,h,r,c)=>{g.beginPath();g.roundRect?g.roundRect(x,yy,w,h,r):g.rect(x,yy,w,h);g.fillStyle=c;g.fill()};
+const box=(x,yy,w,h)=>{rr(x,yy,w,h,14,BD);rr(x+1.5,yy+1.5,w-3,h-3,13,'#fff')};
+const wrap=(s,w,sz)=>{g.font=`${sz}px ${FN}`;const o=[];let l='';String(s).split(' ').forEach(wd=>{const z=l?l+' '+wd:wd;if(g.measureText(z).width>w&&l){o.push(l);l=wd}else l=z});o.push(l);return o};
+const sec=s=>{need(48);t(s.toUpperCase(),X,y,14,GR,'bold');y+=26};
+const tile=(x,yy,w,h,lab,val,hl)=>{rr(x,yy,w,h,10,hl?GR:LT);t(lab,x+12,yy+12,12,hl?RP_MUT:GY,'bold',undefined,w-20);t(val,x+12,yy+36,24,hl?'#fff':GR,'bold',undefined,w-20)};
+const tbl=(hd,rows,ws)=>{const xs=[];let a=X;ws.forEach(w=>{xs.push(a);a+=w*CW});
+const row=(cs,h,z)=>{need(34);if(h)rr(X,y,CW,32,7,LT);else{if(z){g.fillStyle=RP_LT2;g.fillRect(X,y,CW,32)}g.fillStyle='#dcdcd5';g.fillRect(X,y+31,CW,1)}cs.forEach((c,j)=>t(c,j>1?xs[j]+ws[j]*CW-8:xs[j]+8,y+8,14,h?GR:RP_TX,h?'bold':'normal',j>1?'right':'left',ws[j]*CW-14));y+=32};
+row(hd,1);rows.forEach((r,i)=>row(r,0,i%2));y+=16};
+np();
+y=brand(g,AW,X,S.C,'RELATÓRIO DE VOOS','Drone agrícola',null)+20;
+const nm=String(rep.nome||'').trim();if(nm){t(nm,X,y,22,RP_TX,'bold',undefined,CW);y+=34}
+const ha=R.reduce((s,x)=>s+x.ha,0),nv=R.reduce((s,x)=>s+x.n,0);
+t(['Voos de '+per(rep),'Gerado em '+new Date().toLocaleDateString('pt-BR')].join('  ·  '),X,y,14,GY,undefined,undefined,CW);y+=32;
+const w3=(CW-2*GAP)/3,vel=String(rep.vel||'').trim(),est=String(rep.estilo||'').trim();need(92);
+box(X,y,w3,76);t('VELOCIDADE MÉDIA',X+14,y+14,12,GY,'bold',undefined,w3-28);t(vel?f1(n(vel))+' km/h':'—',X+14,y+38,24,GR,'bold',undefined,w3-28);
+box(X+w3+GAP,y,w3,76);t('ESTILO DE VOO',X+w3+GAP+14,y+14,12,GY,'bold',undefined,w3-28);
+(est?wrap(est,w3-28,17).slice(0,2):['—']).forEach((l,i)=>t(l,X+w3+GAP+14,y+36+i*22,17,GR,'bold',undefined,w3-28));
+box(X+2*(w3+GAP),y,w3,76);t('PARADAS IGNORADAS',X+2*(w3+GAP)+14,y+14,12,GY,'bold',undefined,w3-28);t(P!=null?'acima de '+f1(P)+' min':'nenhuma',X+2*(w3+GAP)+14,y+38,P!=null?22:24,GR,'bold',undefined,w3-28);y+=76+GAP+6;
+t(nv+(nv==1?' voo':' voos')+'  ·  '+R.length+(R.length==1?' drone':' drones')+'  ·  '+f1(ha)+' ha no total',X,y,14,GY,undefined,undefined,CW);y+=30;
+sec('Hectares por hora de cada drone');
+R.forEach(x=>{const um=x.dias.length==1,H=x.nign?178:160;need(H+GAP);box(X,y,CW,H);
+t(x.nome,X+16,y+14,18,RP_TX,'bold',undefined,CW-32);t(x.n+(x.n==1?' voo':' voos'),X+CW-16,y+17,13,GY,undefined,'right');
+const tw=(CW-32-2*10)/3;tile(X+16,y+44,tw,66,'HECTARES POR HORA',f1(x.rate),1);tile(X+16+tw+10,y+44,tw,66,'ÁREA',f1(x.ha)+' ha');tile(X+16+2*(tw+10),y+44,tw,66,'PARADA MÉDIA',x.nstop?f1(x.avg)+' min':'—');
+let yy=y+122;
+t((um?'Primeiro voo '+hm(x.first)+'  ·  Último voo '+hm(x.last)+'  ·  ':x.dias.length+' dias de voo  ·  ')+'Tempo considerado '+hh(x.efet),X+16,yy,13,RP_TX,undefined,undefined,CW-32);yy+=19;
+t('Tempo voando '+hh(x.fly)+'  ·  Tempo de parada '+hh(x.stop)+(x.nstop?' ('+x.nstop+(x.nstop==1?' parada':' paradas')+')':''),X+16,yy,13,RP_TX,undefined,undefined,CW-32);yy+=19;
+if(x.nign)t('Pausas ignoradas: '+x.nign+' ('+hh(x.ign)+' fora do cálculo)',X+16,yy,13,GY,undefined,undefined,CW-32);
+y+=H+GAP});
+if(R.some(x=>x.dias.length>1)){y+=6;sec('Dia a dia');tbl(['Dia','Drone','Primeiro','Último','Área (ha)','ha/h'],R.flatMap(x=>x.dias.map(d=>[dt(d.d),x.nome,hm(d.first),hm(d.last),f1(d.ha),f1(d.rate)])),[.14,.28,.14,.14,.15,.15])}
+const notas=['Hectares por hora: hectares aplicados pelo drone divididos pelo tempo entre o início do primeiro voo e o fim do último voo de cada dia'+(P!=null?', sem as pausas acima de '+f1(P)+' minutos.':'.'),'Cada drone é calculado separadamente.','Parada: intervalo entre o fim de um voo e o início do próximo do mesmo drone, no mesmo dia.'+(P!=null?' As paradas acima de '+f1(P)+' minutos (almoço, por exemplo) não entram no tempo nem na parada média.':' Nenhuma parada foi ignorada.')];
+const ls=notas.flatMap(s=>wrap(s,CW-32,13)),nh=ls.length*19+48;need(nh+10);box(X,y,CW,nh);t('COMO LER',X+16,y+14,12,GY,'bold');ls.forEach((l,i)=>t(l,X+16,y+36+i*19,13,RP_TX));y+=nh;
+fin();return J}
+window.fvPDF=async()=>{const r=get();if(!r)return;const R=calc(r);if(!R.length){toast('Importe os voos primeiro');return}busy('Gerando PDF…');await tick();await ldLogo();
+try{GD='rel';const J=pages(r,R),sl=String(r.nome||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^\w-]+/g,'_').replace(/^_+|_+$/g,'');
+OUT={kind:'pdf',pages:J.length,files:[{blob:mkpdf(J,595,842),name:'Relatorio_de_voos_'+(sl?sl+'_':'')+today()+'.pdf'}]}}catch(e){busy();alert('Erro ao gerar o PDF: '+e.message);return}busy();showOut()};
+
+/* ----- aba ----- */
+$('.tabs [data-t=e]').insertAdjacentHTML('beforebegin','<button data-t="n" onclick="go(\'n\')"><svg viewBox="0 0 24 24"><path d="M3 12l18-8-5 16-4-6.500z"/><path d="M12 13.500L21 4"/></svg>Voos</button>');
 $('#p_a').insertAdjacentHTML('beforebegin','<div class="pn" id="p_n" hidden></div>');
-const _go=window.go;window.go=async function(t){const r=await _go.apply(this,arguments);if(t=='n')rAn();return r};
-window.anSel=v=>{AID=v;rAn()};
-function rAn(){const el=$('#p_n'),L=all();
-if(!L.length){el.innerHTML='<div class="em">Nenhum relatório com voos vinculados.<br>Importe os voos no card Voos (aba Relatório) e vincule-os a uma aplicação.</div>';return}
-if(!L.some(r=>r.id==AID))AID=(L.find(r=>r.id==S.R.id)||L.sort((a,b)=>(b.data||'').localeCompare(a.data||''))[0]).id;
-const R=L.find(r=>r.id==AID),V=R.voos.slice().sort((a,b)=>(a.d+a.ini).localeCompare(b.d+b.ini)),s=stat(V),u=s.liq?'L':'kg',
-vm=avg(V,'vel'),vv=V.map(v=>v.vel).filter(x=>x>0),oth=L.filter(r=>r.id!=AID).flatMap(r=>r.voos),so=oth.length?stat(oth):null,
-ini=V[0].ini,fim=V.slice().sort((a,b)=>(a.d+a.fim).localeCompare(b.d+b.fim)).pop().fim,
-opsHa=(R.ops||[]).reduce((a,o)=>a+n(o.ha),0),mx=Math.max(...V.map(v=>rate(v.ha,v.min)));
-const ac={};V.forEach(v=>(ac[v.ac||'—']=ac[v.ac||'—']||[]).push(v));
-const dlt=(a,b)=>{if(!b)return'';const p=(a/b-1)*100;return ` <small style="color:${p>=0?'var(--ok)':'var(--pe)'}">${p>=0?'+':''}${Math.round(p)}%</small>`};
-el.innerHTML=`<section style="padding:12px"><label>Relatório analisado<select onchange="anSel(this.value)">${L.map(r=>`<option value="${r.id}" ${r.id==AID?'selected':''}>${dt(r.data)||'sem data'} · ${esc(r.cliente||'Sem cliente')}${rgn(r)?' · '+esc(rgn(r)):''}</option>`).join('')}</select></label><p class="hint">Análise interna. Estes dados não aparecem no PDF do cliente.</p></section>
-<div class="kp"><div>Voos<b>${s.n}</b></div><div>Área<b>${fmt(s.ha)} ha</b></div><div>${s.liq?'Calda':'Produto'}<b>${fmt(s.vol)} ${u}</b></div><div>Tempo de voo<b>${hh(s.min)}</b></div></div>
-<div class="kp"><div>Média dos drones (com paradas)<b>${fmt(rateP(V))} ha/h</b>${dlt(rateP(V),so&&rateP(oth))}</div><div class="eq">Equipe toda (ha/h)<b>${fmt(rateT(V))} ha/h</b><small>hectares ÷ tempo real de trabalho do grupo</small></div><div>${s.liq?'Calda média':'Dose média'}<b>${fmt(s.lha||s.vol/(s.ha||1))} ${u}/ha</b>${s.liq?dlt(s.lha,so&&so.lha):''}</div></div>
-<section><h2>Como foi a aplicação</h2><div class="ov"><table class="tb">
-<tr><td>Horário</td><td class="r">${ini} às ${fim} (${hh(s.janela)})</td></tr>
-<tr><td>Tempo voando</td><td class="r">${hh(s.min)}</td></tr>
-<tr><td>Tempo parado (abastecer, bateria, deslocar)</td><td class="r">${hh(s.idle)}${s.janela?' · '+Math.round(s.idle/s.janela*100)+'%':''}</td></tr>
-<tr><td>Área média por voo</td><td class="r">${fmt(s.ha/s.n)} ha</td></tr>
-<tr><td>Duração média por voo</td><td class="r">${fmt(s.min/s.n)} min</td></tr>
-<tr><td>Velocidade média</td><td class="r">${fmt(vm)} km/h${vv.length>1?' ('+fmt(Math.min(...vv))+' a '+fmt(Math.max(...vv))+')':''}</td></tr>
-<tr><td>Altura média</td><td class="r">${fmt(avg(V,'alt'))} m</td></tr>
-<tr><td>Faixa média</td><td class="r">${fmt(avg(V,'fx'))} m</td></tr>
-${R.temp||R.vento||R.umid?`<tr><td>Clima informado</td><td class="r">${[R.temp&&R.temp+' °C',R.umid&&R.umid+'%',R.vento&&R.vento+' km/h'].filter(Boolean).join(' · ')}</td></tr>`:''}
-</table></div>${Math.abs(opsHa-s.ha)>.05?`<p class="hint" style="color:var(--pa)">Atenção: a área informada no relatório (${fmt(opsHa)} ha) é diferente da área dos voos (${fmt(s.ha)} ha).</p>`:''}</section>
-<section><h2>Por aeronave</h2><div class="ov"><table class="tb"><tr><th>Aeronave</th><th class="r">Voos</th><th class="r">Área</th><th class="r">${u}</th><th class="r">ha/h</th></tr>${Object.keys(ac).map(k=>{const t=stat(ac[k]);return `<tr><td>${esc(k)}</td><td class="r">${t.n}</td><td class="r">${fmt(t.ha)} ha</td><td class="r">${fmt(t.vol)}</td><td class="r">${fmt(rateP(ac[k]))}</td></tr>`}).join('')}<tr><td><b>Todos os drones</b></td><td class="r"><b>${s.n}</b></td><td class="r"><b>${fmt(s.ha)} ha</b></td><td class="r"><b>${fmt(s.vol)}</b></td><td class="r"><b>${fmt(rateP(V))}</b></td></tr><tr><td><b>Equipe toda</b></td><td></td><td></td><td></td><td class="r"><b>${fmt(rateT(V))}</b></td></tr></table></div><p class="hint">ha/h com paradas. Cada drone é calculado separado e “Todos os drones” é a média deles. “Equipe toda” divide a área pelo tempo real do grupo (drones voando juntos contam uma vez).</p></section>
-<section><h2>Voo a voo</h2><div class="ov"><table class="tb"><tr><th>Voo</th><th class="r">Min</th><th class="r">Área</th><th class="r">${u}/ha</th><th>ha/h</th></tr>${V.map((v,i)=>{const r=rate(v.ha,v.min);return `<tr><td>${i+1}. ${v.ini}<br><small style="color:var(--gy)">${esc(v.ac)}</small></td><td class="r">${fmt(v.min)}</td><td class="r">${fmt(v.ha)}</td><td class="r">${fmt(v.vol/(v.ha||1))}</td><td style="min-width:90px">${fmt(r)}<span class="br"><i style="width:${mx?r/mx*100:0}%"></i></span></td></tr>`}).join('')}</table></div></section>
-${so?`<section><h2>Comparação com os outros relatórios</h2><p class="hint" style="margin-top:0">Média de ${L.length-1} relatório(s) com voos importados.</p><div class="ov"><table class="tb"><tr><th></th><th class="r">Esta</th><th class="r">Média</th></tr><tr><td>Média dos drones (ha/h)</td><td class="r">${fmt(rateP(V))}</td><td class="r">${fmt(rateP(oth))}</td></tr><tr><td>Calda (L/ha)</td><td class="r">${fmt(s.lha)}</td><td class="r">${fmt(so.lha)}</td></tr><tr><td>Área por voo (ha)</td><td class="r">${fmt(s.ha/s.n)}</td><td class="r">${fmt(so.ha/so.n)}</td></tr></table></div></section>`:''}`}
-window._anStat=stat;
+const _go=window.go;window.go=async function(t){const r=await _go.apply(this,arguments);if(t=='n'){FV=null;rView()}return r};
+window.fvSet.t=0;
 })();
 </script>
 <script>
-/* ---------- estilos de voo: classificação, rendimento e PDF (uso interno) ---------- */
+/* ---------- classificação comum/lento: só o cálculo usado pela Estimativa de prazo do orçamento ---------- */
 (()=>{
-const NM={cm:'Comum',cp:'Complicado (lento)',mid:'Intermediário',sol:'Sólidos'},ORD=['cm','cp','mid','sol'];
+const ORD=['cm','cp','mid','sol'];
 const D={cm:{fx:7.8,vmin:25,vmax:36,al:4.5},cp:{c:18,fx:7.5,v:20},pausa:30};
 const cfg=()=>{const c=(S.C&&S.C.estilos)||{};return{cm:{...D.cm,...c.cm},cp:{...D.cp,...c.cp},pausa:c.pausa??D.pausa}};
 const tm=s=>{const p=String(s||'').split(':');return(+p[0]||0)*60+(+p[1]||0)};
 const K=v=>v.d+'|'+v.ini+'|'+v.fim+'|'+v.ac;
-const hh=m=>{const r=Math.round(m);return Math.floor(r/60)+'h'+String(r%60).padStart(2,'0')};
-const av=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
-let EV='rel',FR='',TO='',OPEN=0;
+const FR='',TO='';
 function estilo(v,c){if(v.kind=='sol')return'sol';const cl=v.ha?v.vol/v.ha:0;
 const cp=[cl>=c.cp.c,v.fx>0&&v.fx<=c.cp.fx,v.vel>0&&v.vel<c.cp.v].filter(Boolean).length,
 cm=[v.fx>=c.cm.fx,v.vel>=c.cm.vmin&&v.vel<=c.cm.vmax,v.alt>0&&v.alt<=c.cm.al].filter(Boolean).length;
@@ -1399,66 +1487,8 @@ const days={};F.forEach(v=>{const x=days[v.d]=days[v.d]||{n:0,ha:0,min:0,gap:0,s
 const T={n:F.length,d:new Set(F.map(v=>v.d)),ha:0,min:0,gap:0,ng:0};ORD.forEach(k=>{T.ha+=E[k].ha;T.min+=E[k].min;T.gap+=E[k].gap;T.ng+=E[k].ng});
 T.eq=equipe(F,c.pausa);return{F,E,days,T,c}}
 const der=s=>{const h=(s.min+s.gap)/60;return{h,rate:h?s.ha/h:0,rv:s.min?s.ha/(s.min/60):0,gm:s.ng?s.gap/s.ng:0,lha:s.lh?s.vol/s.lh:0,rph:0,vmed:0}};
-const f1=v=>fmt(v);
 const equipe=(F,p)=>{const dd={};let ha=0,mn=0;F.forEach(v=>{ha+=v.ha;(dd[v.d]=dd[v.d]||[]).push([tm(v.ini),tm(v.fim)])});Object.values(dd).forEach(a=>{a.sort((x,y)=>x[0]-y[0]);let c=a[0].slice();for(const x of a.slice(1)){if(x[0]-c[1]<=p)c[1]=Math.max(c[1],x[1]);else{mn+=c[1]-c[0];c=x.slice()}}mn+=c[1]-c[0]});return mn>0?ha/(mn/60):0};
-function reaisHora(d){return '';const L=ORD.filter(k=>d.E[k].n&&der(d.E[k]).rph>0);
-if(!L.length)return `<section><h2>Reais por hora de drone</h2><p class="hint" style="margin-top:0">Sem dados de receita neste período. Preencha o valor por hectare nos relatórios com voos importados.</p></section>`;
-const cm=d.E.cm.n?der(d.E.cm):null,cp=d.E.cp.n?der(d.E.cp):null;let msg='';
-if(cm&&cp&&cm.rph>0&&cp.rph>0&&cp.rate>0){const need=cm.rph/cp.rate,dif=need-cp.vmed;msg=dif>0.5?`O voo lento rende ${brl(cp.rph)}/h contra ${brl(cm.rph)}/h do comum. Para igualar, o lento precisaria de cerca de <b>${brl(need)}/ha</b> (hoje ${brl(cp.vmed)}/ha em média): <b>+${brl(dif)}/ha</b>.`:`O voo lento já rende o mesmo que o comum ou mais (${brl(cp.rph)}/h contra ${brl(cm.rph)}/h).`}
-return `<section><h2>Reais por hora de drone</h2><div class="ov"><table class="tb"><tr><th>Estilo</th><th class="r">ha/h</th><th class="r">R$/ha</th><th class="r">R$/h</th></tr>${L.map(k=>{const x=der(d.E[k]);return `<tr><td>${NM[k]}</td><td class="r">${f1(x.rate)}</td><td class="r">${brl(x.vmed)}</td><td class="r"><b>${brl(x.rph)}</b></td></tr>`}).join('')}</table></div>${msg?`<p class="hint" style="color:var(--tx)">${msg}</p>`:''}<p class="hint">Receita do relatório (valor por ha, desconto e adicional) dividida pelas horas de drone, com paradas. Só entram relatórios com valor por hectare preenchido. Não desconta custos de produto, bateria ou deslocamento.</p></section>`}
-const top=day=>{const e=Object.entries(day.st).sort((a,b)=>b[1]-a[1])[0];return e?NM[e[0]]+' ('+Math.round(e[1]/day.ha*100)+'%)':'—'};
-function view(){const d=dados(),T=d.T,tt=der(T),c=d.c,num=(p,v)=>`<input inputmode="decimal" value="${v}" onchange="estSet('${p}',this.value)">`;
-let h=`<section style="padding:12px"><div class="gr"><label>De<input type="date" value="${FR}" onchange="estP('FR',this.value)"></label><label>Até<input type="date" value="${TO}" onchange="estP('TO',this.value)"></label></div><div class="qk"><button class="s" onclick="estQ('mes')">Este mês</button><button class="s" onclick="estQ('')">Todo o período</button></div><p class="hint" style="margin-top:0">Análise interna com os voos importados do Smart Farm de todos os relatórios.</p></section>`;
-if(!T.n)return h+'<div class="em">Nenhum voo no período.<br>Importe os voos no card Voos (aba Relatório) e vincule-os a uma aplicação.</div>';
-h+=`<div class="kp"><div>Voos<b>${T.n}</b></div><div>Dias<b>${T.d.size}</b></div><div>Área<b>${f1(T.ha)} ha</b></div><div>Horas (voo + paradas)<b>${hh(tt.h*60)}</b></div><div class="eq">Equipe toda (ha/h)<b>${f1(T.eq)} ha/h</b><small>hectares ÷ tempo real de trabalho do grupo</small></div><div>Média por drone (ha/h)<b>${f1(tt.rate)} ha/h</b></div><div>Parada média<b>${f1(tt.gm)} min</b></div></div>`;
-h+=ORD.filter(k=>d.E[k].n).map(k=>{const s=d.E[k],x=der(s);return `<div class="rc"><div class="rt"><b>${NM[k]}</b><span class="cnt">${s.n} voo(s)</span></div><div style="font-size:calc(26px*var(--fs,1));font-weight:800;color:var(--hd);margin:4px 0">${f1(x.rate)} ha/h</div><div class="rm">média dos drones, com paradas</div><div class="rn"><span><b>${f1(s.ha)}</b> ha</span><span><b>${hh(x.h*60)}</b> no total</span><span>parada média <b>${f1(x.gm)} min</b></span></div><div class="rm">${k=='sol'?'':`Calda ${f1(x.lha)} L/ha · `}vel. ${f1(av(s.vel))} km/h · faixa ${f1(av(s.fx))} m · altura ${f1(av(s.al))} m</div><div class="rm">${s.d.size} dia(s)</div></div>`}).join('');
-
-const dk=Object.keys(d.days).sort();
-h+=`<section><h2>Por dia</h2><div class="ov"><table class="tb"><tr><th>Dia</th><th class="r">Voos</th><th class="r">Área</th><th class="r">Horas</th><th class="r">ha/h</th></tr>${dk.map(k=>{const x=d.days[k],hr=(x.min+x.gap)/60;return `<tr><td>${dt(k)}<br><small style="color:var(--gy)">${top(x)}</small></td><td class="r">${x.n}</td><td class="r">${f1(x.ha)}</td><td class="r">${hh(hr*60)}</td><td class="r">${f1(hr?x.ha/hr:0)}</td></tr>`}).join('')}</table></div></section>`;
-h+=`<button style="width:100%;margin-bottom:12px" onclick="estPDF()">Gerar PDF do resumo</button>`;
-h+=`<section><details ${OPEN?'open':''} ontoggle="estT(this.open)"><summary>Como os estilos são separados</summary><p class="hint">Cada voo recebe o estilo que cumprir pelo menos 2 de 3 critérios. Se não bater com nenhum, é Intermediário. Os voos de sólidos ficam à parte.</p>
-<p style="margin:8px 0 4px"><b>Comum</b></p><div class="gr"><label>Faixa mínima (m)${num('cm.fx',c.cm.fx)}</label><label>Velocidade mínima (km/h)${num('cm.vmin',c.cm.vmin)}</label><label>Velocidade máxima (km/h)${num('cm.vmax',c.cm.vmax)}</label><label>Altura máxima (m)${num('cm.al',c.cm.al)}</label></div>
-<p style="margin:12px 0 4px"><b>Complicado (lento)</b></p><div class="gr"><label>Calda mínima (L/ha)${num('cp.c',c.cp.c)}</label><label>Faixa máxima (m)${num('cp.fx',c.cp.fx)}</label><label>Velocidade abaixo de (km/h)${num('cp.v',c.cp.v)}</label></div>
-<p style="margin:12px 0 4px"><b>Paradas</b></p><div class="gr"><label>Tempo máximo contado por parada (min)${num('pausa',c.pausa)}</label></div>
-<p class="hint">Parada = intervalo entre o fim de um voo e o início do próximo do mesmo drone, no mesmo dia. Intervalos maiores que o limite (almoço, troca de área) contam só o tempo do limite. A parada conta no estilo do voo que vem depois. As horas somam o tempo de cada drone.</p></details></section>`;
-return h}
-function bar(){return `<div class="qk" style="margin:0 0 10px"><button class="s ${EV=='rel'?'on':''}" onclick="estV('rel')">Este relatório</button><button class="s ${EV=='est'?'on':''}" onclick="estV('est')">Estilos de voo</button><button class="s ${EV=='mais'?'on':''}" onclick="estV('mais')">Mais análises</button></div>`}
-function deco(){const el=$('#p_n');if(!el)return;if(EV=='est')el.innerHTML=bar()+view();else if(EV=='mais')el.innerHTML=bar()+(window._mais?_mais.view():'');else el.insertAdjacentHTML('afterbegin',bar())}
-const _go=window.go;window.go=async function(t){const r=await _go.apply(this,arguments);if(t=='n')deco();return r};
-const _an=window.anSel;window.anSel=v=>{_an(v);deco()};
-window.estV=v=>{EV=v;if(v=='rel')_an(null);deco()};
-window.estP=(k,v)=>{if(k=='FR')FR=v;else TO=v;deco()};
-window.estQ=t=>{const n=new Date(),y=n.getFullYear(),m=n.getMonth();if(t=='mes'){FR=ymd(new Date(y,m,1));TO=ymd(new Date(y,m+1,0))}else FR=TO='';deco()};
-window.estT=o=>{OPEN=o};
-window.estSet=(p,v)=>{const x=parseFloat(String(v).replace(',','.'));if(isNaN(x))return;S.C.estilos=S.C.estilos||{};const [a,b]=p.split('.');if(b){S.C.estilos[a]=S.C.estilos[a]||{};S.C.estilos[a][b]=x}else S.C.estilos[a]=x;cfgDirty();dbs('co',S.C);deco()};
-/* ---------- PDF A4 ---------- */
-function pages(d){const AW=794,AH=1123,k=2,X=36,J=[],T=d.T,tt=der(T);let cv,g,y;
-const t=(s,x,yy,sz,col,wt,al,mw)=>{g.font=`${wt||'normal'} ${sz}px ${FN}`;g.fillStyle=col;g.textAlign=al||'left';g.fillText(String(s),x,yy,mw||1e4)};
-const fin=()=>{const u=atob(cv.toDataURL('image/jpeg',.92).split(',')[1]),jp=new Uint8Array(u.length);for(let i=0;i<u.length;i++)jp[i]=u.charCodeAt(i);J.push({width:cv.width,height:cv.height,jp});cv.width=cv.height=0};
-const np=()=>{if(cv)fin();cv=document.createElement('canvas');cv.width=AW*k;cv.height=AH*k;g=cv.getContext('2d');g.scale(k,k);g.fillStyle='#fff';g.fillRect(0,0,AW,AH);g.fillStyle=GR;g.fillRect(0,0,AW,8);g.fillStyle=RP_ACC;g.fillRect(0,8,AW,3);g.textBaseline='top';y=36};
-const need=h=>{if(y+h>AH-50)np()};
-const rr=(x,yy,w,h,r,c)=>{g.beginPath();g.roundRect?g.roundRect(x,yy,w,h,r):g.rect(x,yy,w,h);g.fillStyle=c;g.fill()};
-const sec=s=>{need(60);rr(X,y+1,6,24,3,RP_ACC);t(s.toUpperCase(),X+18,y+4,16,GR,'bold');g.fillStyle=BD;g.fillRect(X,y+32,AW-2*X,1);y+=46};
-const tbl=(hd,rows,ws)=>{const tw=AW-2*X,xs=[];let a=X;ws.forEach(w=>{xs.push(a);a+=w*tw});
-const row=(cs,h,z)=>{need(34);if(h)rr(X,y,tw,32,7,LT);else{if(z){g.fillStyle=RP_LT2;g.fillRect(X,y,tw,32)}g.fillStyle='#dcdcd5';g.fillRect(X,y+31,tw,1)}cs.forEach((c,j)=>t(c,j?xs[j]+ws[j]*tw-8:xs[j]+8,y+8,15,h?GR:RP_TX,h?'bold':'normal',j?'right':'left',ws[j]*tw-14));y+=32};
-row(hd,1);rows.forEach((r,i)=>row(r,0,i%2));y+=16};
-const wrap=(s,w,sz)=>{g.font=`${sz}px ${FN}`;const o=[];let l='';s.split(' ').forEach(wd=>{const z=l?l+' '+wd:wd;if(g.measureText(z).width>w&&l){o.push(l);l=wd}else l=z});o.push(l);return o};
-np();
-y=brand(g,AW,X,S.C,'ANÁLISE DE ESTILOS DE VOO','Drone agrícola',null)+20;
-t(['Período: '+((FR||TO)?(dt(FR)||'início')+' a '+(dt(TO)||'hoje'):'todos os voos importados'),'Gerado em '+new Date().toLocaleDateString('pt-BR')].filter(Boolean).join('  ·  '),X,y,15,GY);y+=34;
-need(100);const bw=(AW-2*X-30)/4;[['VOOS',T.n],['ÁREA',f1(T.ha)+' ha'],['MÉDIA POR DRONE',f1(tt.rate)+' ha/h'],['EQUIPE TODA',f1(T.eq)+' ha/h']].forEach((q,i)=>{const x0=X+i*(bw+10);rr(x0,y,bw,70,10,i==3?GR:LT);t(q[0],x0+10,y+10,12,i==3?RP_MUT:GY,'bold');t(q[1],x0+10,y+32,24,i==3?'#fff':GR,'bold',undefined,bw-16)});y+=88;
-sec('Rendimento por estilo de voo');
-tbl(['Estilo','Voos','Área (ha)','Horas','ha/h c/ paradas'],ORD.filter(q=>d.E[q].n).map(q=>{const s=d.E[q],x=der(s);return[NM[q],s.n,f1(s.ha),hh(x.h*60),f1(x.rate)]}),[.34,.12,.18,.16,.2]);
-sec('Parâmetros médios por estilo');
-tbl(['Estilo','Calda L/ha','Veloc. km/h','Faixa m','Altura m','Parada min'],ORD.filter(q=>d.E[q].n).map(q=>{const s=d.E[q],x=der(s);return[NM[q],q=='sol'?'—':f1(x.lha),f1(av(s.vel)),f1(av(s.fx)),f1(av(s.al)),f1(x.gm)]}),[.28,.14,.15,.13,.13,.17]);
-const dk=Object.keys(d.days).sort();sec('Dia a dia');
-tbl(['Dia','Voos','Área (ha)','Horas','ha/h','Estilo predominante'],dk.map(q=>{const x=d.days[q],hr=(x.min+x.gap)/60;return[dt(q),x.n,f1(x.ha),hh(hr*60),f1(hr?x.ha/hr:0),top(x)]}),[.14,.08,.14,.12,.12,.4]);
-const c=d.c,notas=['Como separamos os estilos: cada voo cumpre pelo menos 2 de 3 critérios.','Comum: faixa de '+f1(c.cm.fx)+' m ou mais, velocidade de '+f1(c.cm.vmin)+' a '+f1(c.cm.vmax)+' km/h, altura até '+f1(c.cm.al)+' m.','Complicado (lento): calda de '+f1(c.cp.c)+' L/ha ou mais, faixa até '+f1(c.cp.fx)+' m, velocidade abaixo de '+f1(c.cp.v)+' km/h.','Intermediário: não se encaixa em nenhum dos dois. Sólidos: voos de dispersão de sólidos.','Equipe toda: hectares divididos pelo tempo real de trabalho do grupo (drones voando juntos contam uma vez só). Média por drone: soma das horas de cada drone.','Paradas: intervalo entre o fim de um voo e o início do próximo do mesmo drone, no mesmo dia. Cada parada conta no máximo '+f1(c.pausa)+' min (intervalos maiores contam só esse tempo). A parada conta no estilo do voo seguinte. As horas somam o tempo de cada drone.'];
-need(40);t('NOTAS',X,y,13,GY,'bold');y+=22;notas.forEach(n=>wrap(n,AW-2*X,14).forEach(l=>{need(20);t(l,X,y,14,RP_TX);y+=20}));
-fin();return J}
-window.estPDF=async()=>{const d=dados();if(!d.T.n){toast('Sem voos no período');return}busy('Gerando PDF…');await tick();await ldLogo();
-try{GD='rel';const J=pages(d);OUT={kind:'pdf',pages:J.length,files:[{blob:mkpdf(J,595,842),name:'Analise_estilos_de_voo_'+today()+'.pdf'}]}}catch(e){busy();alert('Erro ao gerar o PDF: '+e.message);return}busy();showOut()};
-window._est={dados,estilo,der,cfg,rg:()=>[FR,TO],tudo:()=>{const a=FR,b=TO;FR=TO='';try{return dados()}finally{FR=a;TO=b}}};
+window._est={dados,estilo,der,cfg,rg:()=>[FR,TO],tudo:()=>dados()};
 })();
 </script>
 <script>
@@ -1506,275 +1536,6 @@ const _c=window.calcQ;if(typeof _c==='function')window.calcQ=function(){const r=
 const _f=window.qfill;if(typeof _f==='function')window.qfill=function(){const r=_f.apply(this,arguments);try{sync();R()}catch(e){}return r};
 const _g=window.go;if(typeof _g==='function')window.go=async function(t){const r=await _g.apply(this,arguments);if(t=='q'){try{sync();R()}catch(e){}}return r};
 try{sync();R()}catch(e){}
-})();
-</script>
-<script>
-/* ---------- mais análises: fazendas/clientes, drones/pilotos, paradas e baterias, registro de baterias, horário/cultura/clima, meta diária ---------- */
-(()=>{
-if(!window._est)return;
-const E0=window._est,NM={cm:'Comum',cp:'Lento',mid:'Intermediário',sol:'Sólidos'};
-const f1=v=>fmt(v),hh=m=>{const r=Math.round(m);return Math.floor(r/60)+'h'+String(r%60).padStart(2,'0')};
-const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
-let MS='faz',MG='faz';
-function agg(L){const a={n:0,ha:0,min:0,gap:0,ng:0,rev:0,hv:0,hav:0,cp:0,vol:0,lh:0,days:new Set()};
-L.forEach(v=>{a.n++;a.ha+=v.ha;a.min+=v.min;if(v.gap!=null){a.gap+=v.gap;a.ng++}if(v.vh>0){a.rev+=v.ha*v.vh;a.hv+=v.min+(v.gap||0);a.hav+=v.ha}if(v.st=='cp')a.cp+=v.ha;if(v.kind=='liq'){a.vol+=v.vol;a.lh+=v.ha}a.days.add(v.d)});return a}
-const dv=a=>{const h=(a.min+a.gap)/60;return{h,rate:h?a.ha/h:0,rv:a.min?a.ha/(a.min/60):0,rph:0,vmed:0,pl:a.ha?a.cp/a.ha*100:0,lha:a.lh?a.vol/a.lh:0,gm:a.ng?a.gap/a.ng:0}};
-function grp(L,fn){const G={};L.forEach(v=>{const nm=fn(v);if(nm==null)return;const k=nz(nm)||'_';(G[k]=G[k]||{l:nm,L:[]}).L.push(v)});return Object.values(G)}
-const tb=(hd,rows)=>`<div class="ov"><table class="tb"><tr>${hd.map((x,i)=>`<th class="${i?'r':''}">${x}</th>`).join('')}</tr>${rows.map(r=>`<tr>${r.map((x,i)=>`<td class="${i?'r':''}">${x}</td>`).join('')}</tr>`).join('')}</table></div>`;
-const brlx=v=>v>0?brl(v):'—',nx=(v,k)=>k?f1(v):'—';
-const sec=(t,b)=>`<section><h2>${t}</h2>${b}</section>`;
-const hint=t=>`<p class="hint">${t}</p>`;
-const tg=(a,b,k,v)=>`<div class="qk" style="margin:0 0 10px"><button class="s ${v==a[0]?'on':''}" onclick="${k}('${a[0]}')">${a[1]}</button><button class="s ${v==b[0]?'on':''}" onclick="${k}('${b[0]}')">${b[1]}</button></div>`;
-function vFaz(d){const k=MG,lab=k=='faz'?'região':'cliente';let sem=0;
-const G=grp(d.F,v=>{const x=(v[k]||'').trim();if(!x){sem++;return null}return x}).map(g=>({l:g.l,a:agg(g.L)})).sort((x,y)=>y.a.ha-x.a.ha).slice(0,40);
-return tg(['faz','Por região'],['cli','Por cliente'],'maisG',k)+sec('Rendimento por '+lab,(G.length?tb([lab[0].toUpperCase()+lab.slice(1),'ha','ha/h','% lento'],G.map(g=>{const x=dv(g.a);return[esc(g.l)+`<br><small style="color:var(--gy)">${g.a.n} voo(s) · ${g.a.days.size} dia(s)</small>`,f1(g.a.ha),f1(x.rate),Math.round(x.pl)+'%'+(x.pl>=50?' (lento)':'')]})):'<div class="em">Nenhum voo com '+lab+' preenchido.</div>')+(sem?hint(`${sem} voo(s) sem ${lab} preenchido ficaram de fora. Preencha cliente e região em todo relatório.`):'')+hint('% lento = parte da área feita em voo lento ("lento" = metade ou mais). No orçamento, digite a região e use "Usar histórico da região" para orçar o prazo com o tempo certo.'))}
-function vDr(d){const mk=(fn,t,lab)=>{const G=grp(d.F,v=>(fn(v)||'').trim()||null).map(g=>({l:g.l,L:g.L,a:agg(g.L)})).sort((x,y)=>y.a.ha-x.a.ha);
-if(!G.length)return '';return sec(t,tb([lab,'ha','ha/h','Comum','Lento'],G.map(g=>{const x=dv(g.a),c=agg(g.L.filter(v=>v.st=='cm')),l=agg(g.L.filter(v=>v.st=='cp'));
-const cell=a=>a.n?f1(dv(a).rate)+` <small style="color:var(--gy)">(${a.n})</small>`:'—';return[esc(g.l)+`<br><small style="color:var(--gy)">${g.a.n} voo(s)</small>`,f1(g.a.ha),f1(x.rate),cell(c),cell(l)]})))};
-return mk(v=>v.ac,'Por drone','Drone')+mk(v=>v.pil,'Por piloto','Piloto')+hint('Todos os valores em ha/h com paradas. As colunas Comum e Lento separam o efeito do terreno (entre parênteses, nº de voos). Compare drones e pilotos no mesmo estilo; o geral depende de onde cada um voou.')}
-function vBat(d){const T=agg(d.F),dias=T.days.size||1,x=dv(T),pd=T.ng/dias,rvAll=T.min?T.ha/(T.min/60):0,eh=pd/60*rvAll,vm=x.vmed,tot=T.min+T.gap;
-let h=sec('Paradas',`<div class="kp"><div>Paradas<b>${T.ng}</b></div><div>Parada média<b>${f1(x.gm)} min</b></div><div>Tempo parado<b>${hh(T.gap)}</b></div><div>% do tempo<b>${tot?f1(T.gap/tot*100):0}%</b></div></div>`+
-tb(['Estilo','Paradas','Média (min)'],['cm','cp','mid','sol'].map(k=>{const a=agg(d.F.filter(v=>v.st==k));return a.n?[NM[k],a.ng,f1(dv(a).gm)]:null}).filter(Boolean))+
-(T.ng?`<div class="sum" style="margin-top:10px">Reduzindo 1 minuto por parada: cerca de ${f1(pd)} min a mais voando por dia, ≈ <b>+${f1(eh)} ha/dia</b></div>`:'')+hint('Parada = intervalo entre voos do mesmo drone, no mesmo dia, contando no máximo o limite definido em "Como os estilos são separados". Valores somando todos os drones.'));
-const B=d.F.filter(v=>v.b0!=null&&v.b1!=null&&v.b0>v.b1);
-if(!B.length)return h+sec('Baterias',hint('Nenhum voo com nível de bateria. Reimporte a planilha do Smart Farm no card Voos (aba Relatório) e, na aplicação, abra Vincular voos e confirme para trazer a bateria dos voos já vinculados. Se a planilha tem colunas de bateria e mesmo assim não aparece, me diga o nome das colunas.')+`<p class="hint" style="margin-top:0">${d.F.length} voo(s) no período, nenhum com bateria.</p>`);
-const bs=a=>{let g=0,ha=0;a.forEach(v=>{g+=v.b0-v.b1;ha+=v.ha});return{n:a.length,g,ha,pv:a.length?g/a.length:0,hb:g?ha/(g/100):0,bh:ha?g/100/ha:0}};
-const t=bs(B);
-h+=sec('Baterias',`<div class="kp"><div>Voos com bateria<b>${t.n}</b></div><div>Gasto médio/voo<b>${f1(t.pv)}%</b></div><div>ha por bateria<b>${f1(t.hb)}</b></div><div>Baterias por ha<b>${f1(t.bh*10)}<small>/10 ha</small></b></div></div>`+
-tb(['Estilo','Voos','% por voo','ha/bateria'],['cm','cp','mid'].map(k=>{const L=B.filter(v=>v.st==k);if(!L.length)return null;const b=bs(L);return[NM[k],b.n,f1(b.pv),f1(b.hb)]}).filter(Boolean))+
-tb(['Drone','Voos','% por voo','ha/bateria'],grp(B,v=>v.ac||null).map(g=>{const b=bs(g.L);return[esc(g.l),b.n,f1(b.pv),f1(b.hb)]}))+
-hint(`"ha por bateria" considera uma bateria cheia (100%). Entraram ${t.n} de ${d.F.length} voo(s); os sem dado de bateria ficaram de fora.`));
-return h}
-function vHor(d){const ed=[7,9,11,13,15,17],lb=['Antes das 7h','7h–9h','9h–11h','11h–13h','13h–15h','15h–17h','Depois das 17h'];
-const bk=lb.map(l=>({l,L:[]}));d.F.forEach(v=>{const hr=+String(v.ini||'').split(':')[0]||0;bk[ed.filter(e=>hr>=e).length].L.push(v)});
-let h=sec('Por horário de início do voo',tb(['Faixa','Voos','ha','ha/h','Comum'],bk.filter(b=>b.L.length).map(b=>{const a=agg(b.L),c=agg(b.L.filter(v=>v.st=='cm'));return[b.l,a.n,f1(a.ha),f1(dv(a).rate),c.n?f1(dv(c).rate):'—']}))+hint('A coluna Comum isola o terreno comum, para o horário não se misturar com o tipo de voo.'));
-const C=grp(d.F,v=>(v.cul||'').trim()||'(sem cultura)').map(g=>({l:g.l,a:agg(g.L)})).sort((x,y)=>y.a.ha-x.a.ha);
-h+=sec('Por cultura',tb(['Cultura','ha','ha/h','Calda L/ha'],C.map(g=>{const x=dv(g.a);return[esc(g.l)+`<br><small style="color:var(--gy)">${g.a.n} voo(s)</small>`,f1(g.a.ha),f1(x.rate),x.lha?f1(x.lha):'—']}))+hint('A cultura vem do campo Cultura do relatório.'));
-const days=d.days,dk=Object.keys(days).sort().reverse().slice(0,30),CL=(S.C&&S.C.clima)||{},tags=['Sem vento','Vento moderado','Vento forte','Calor forte'];
-const G={};Object.keys(days).forEach(k=>{const t=CL[k]||'Sem marcação',x=days[k],g=G[t]=G[t]||{d:0,ha:0,m:0};g.d++;g.ha+=x.ha;g.m+=x.min+x.gap});
-h+=sec('Clima',hint('O Smart Farm não traz clima. Marque abaixo como foi cada dia e veja se vento ou calor derrubam o rendimento.')+tb(['Condição','Dias','ha','ha/h'],Object.keys(G).map(t=>[t,G[t].d,f1(G[t].ha),f1(G[t].m?G[t].ha/(G[t].m/60):0)]))+
-`<div style="margin-top:10px">${dk.map(k=>`<label style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="flex:1;font-weight:600">${dt(k)} <small style="color:var(--gy)">${f1(days[k].ha)} ha</small></span><select style="width:55%;margin:0" onchange="maisClima('${k}',this.value)"><option value="">—</option>${tags.map(t=>`<option ${CL[k]==t?'selected':''}>${t}</option>`).join('')}</select></label>`).join('')}</div>`);
-return h}
-function vMeta(d){const meta=n((S.C||{}).meta),days=d.days,dk=Object.keys(days).sort().reverse().slice(0,40);
-let h=sec('Meta diária',`<label>Meta (ha por dia)<input inputmode="decimal" value="${meta||''}" onchange="maisMeta(this.value)"></label>`);
-if(!meta)return h+hint('Defina uma meta de hectares por dia para ver como foi cada dia.');
-const all=Object.keys(days),v=all.map(k=>days[k].ha),ok=v.filter(x=>x>=meta).length,med=v.reduce((a,x)=>a+x,0)/(v.length||1);
-h+=`<div class="kp"><div>Dias no período<b>${all.length}</b></div><div>Bateram a meta<b>${ok}</b></div><div>Média por dia<b>${f1(med)} ha</b></div><div>Melhor dia<b>${f1(Math.max(...v))} ha</b></div></div>`;
-h+=sec('Dia a dia',`<div class="ov"><table class="tb"><tr><th>Dia</th><th class="r">ha</th><th class="r">% da meta</th></tr>${dk.map(k=>{const ha=days[k].ha,pc=ha/meta*100;return`<tr><td>${dt(k)}<div style="background:var(--lt);border-radius:6px;height:7px;margin-top:4px"><div style="width:${Math.min(100,pc)}%;height:7px;border-radius:6px;background:${pc>=100?'var(--g3)':'var(--pa)'}"></div></div></td><td class="r">${f1(ha)}</td><td class="r">${Math.round(pc)}%</td></tr>`}).join('')}</table></div>`+hint('Cada dia soma os hectares de todos os drones.'));
-return h}
-/* ---------- registro e monitoramento de baterias (Battery SN) ---------- */
-const BD={min:5,fa:15,fl:30,jan:5,qa:10,ql:20,nb:15,pa:20,pl:40};
-const bcfg=()=>({...BD,...((S.C&&S.C.batc)||{})});
-const tk=v=>v.d+' '+v.ini,gs=v=>v.b0!=null&&v.b1!=null&&v.b0>v.b1?v.b0-v.b1:null;
-let BX=new Set(),BO=0;
-function regBat(F){const A=Array.isArray(S.C.bat)?S.C.bat:[],have=new Set(A.map(b=>b.sn)),N=[];let mx=A.reduce((m,b)=>Math.max(m,+b.n||0),0);
-F.filter(v=>v.bsn).sort((a,b)=>tk(a).localeCompare(tk(b))).forEach(v=>{if(have.has(v.bsn))return;have.add(v.bsn);N.push({sn:v.bsn,n:++mx,ap:'',ac:v.ac||''})});
-if(N.length){S.C.bat=A.concat(N);sv()}return S.C.bat||[]}
-function bm(L){L=L.slice().sort((a,b)=>tk(a).localeCompare(tk(b)));const W=L.filter(v=>gs(v)!=null),G=W.reduce((s,v)=>s+gs(v),0),haW=W.reduce((s,v)=>s+v.ha,0),D={};
-L.forEach(v=>{const x=D[v.d]=D[v.d]||{n:0,ha:0};x.n++;x.ha+=v.ha});const ns=Object.values(D).map(x=>x.n);
-return{L,W,D,n:L.length,ha:L.reduce((s,v)=>s+v.ha,0),nW:W.length,pv:W.length?G/W.length:0,hb:G?haW/(G/100):0,nd:ns.length,mdia:ns.length?L.length/ns.length:0,xdia:ns.length?Math.max(...ns):0,E:L.filter(v=>v.b1!=null)}}
-const rb=a=>{const g=a.reduce((s,v)=>s+gs(v),0);return g?a.reduce((s,v)=>s+v.ha,0)/(g/100):0};
-function evBat(b,m,items,c){const R=[],add=(lv,t)=>R.push({lv,t});
-if(m.nW>=c.min){const O=items.filter(x=>x.b.sn!=b.sn&&x.b.ac==b.ac).flatMap(x=>x.m.W);
- if(O.length>=c.min){const base=O.reduce((s,v)=>s+gs(v),0)/O.length,df=base>0?(m.pv/base-1)*100:0;
-  if(df>=c.fl)add(3,`Gasta ${f1(df)}% mais bateria por voo que as outras do mesmo drone (${f1(m.pv)}% contra ${f1(base)}%). Pode ser bateria fraca.`);
-  else if(df>=c.fa)add(2,`Gasta um pouco mais por voo que as outras do mesmo drone (${f1(m.pv)}% contra ${f1(base)}%).`);
-  else add(1,`Consumo por voo normal: ${f1(m.pv)}% (outras do drone: ${f1(base)}%).`)}
- else add(0,'Sem outras baterias deste drone com voos suficientes para comparar o consumo.')}
-if(m.nW>=c.min+c.jan){const rec=m.W.slice(-c.jan),old=m.W.slice(0,m.W.length-c.jan),ro=rb(old),rr=rb(rec);
- if(ro>0){const q=(1-rr/ro)*100;
-  if(q>=c.ql)add(3,`Rende ${f1(q)}% menos hectares por bateria cheia nos últimos ${c.jan} voos (${f1(rr)} ha contra ${f1(ro)} ha antes). Pode estar perdendo capacidade.`);
-  else if(q>=c.qa)add(2,`O rendimento por bateria cheia caiu ${f1(q)}% nos últimos ${c.jan} voos (${f1(rr)} ha contra ${f1(ro)} ha antes).`);
-  else add(1,`Rendimento por bateria cheia estável: ${f1(rr)} ha nos últimos ${c.jan} voos, contra ${f1(ro)} ha antes.`)}}
-else if(m.nW>=c.min)add(0,`Para acompanhar a queda de rendimento são precisos ${c.min+c.jan} voos com nível de bateria (tem ${m.nW}).`);
-if(m.E.length>=c.min){const lo=m.E.filter(v=>v.b1<=c.nb).length,p=lo/m.E.length*100,mn=Math.min(...m.E.map(v=>v.b1));
- if(p>=c.pl)add(3,`${f1(p)}% dos voos terminam com ${f1(c.nb)}% de bateria ou menos (menor nível: ${f1(mn)}%).`);
- else if(p>=c.pa)add(2,`${f1(p)}% dos voos terminam com ${f1(c.nb)}% de bateria ou menos (menor nível: ${f1(mn)}%).`);
- else add(1,`Termina os voos com nível seguro (menor nível final: ${f1(mn)}%).`)}
-if(!R.length)add(0,m.E.length?`Poucos voos para avaliar (${m.E.length} de ${c.min} necessários).`:'Estes voos não trazem nível de bateria na planilha.');
-const lv=Math.max(0,...R.map(x=>x.lv)),ok=R.some(x=>x.lv>0);return{lv:ok?lv:0,R}}
-const BL=[['gy','Poucos dados',''],['ok','Tudo certo',''],['pa','Atenção',''],['pe','Alerta','']];
-function vSem(F){const S0=F.filter(v=>!v.bsn);if(!S0.length)return'';
-const G=grp(S0,v=>v.ac||'(drone sem nome)').map(g=>({l:g.l,m:bm(g.L)})).sort((x,y)=>y.m.ha-x.m.ha);
-const dias=[...new Set(S0.map(v=>v.d))].sort().reverse().slice(0,30),rows=[];dias.forEach(k=>grp(S0.filter(v=>v.d==k),v=>v.ac||'(drone sem nome)').forEach(g=>{const m=bm(g.L);rows.push([dt(k)+`<br><small style="color:var(--gy)">${esc(g.l)}</small>`,m.n,f1(m.ha),m.nW?f1(m.pv)+'%':'—'])}));
-return sec('Voos sem série de bateria',hint(`${S0.length} voo(s) sem o número de série da bateria (comum no T40). Não dá para separar uma bateria da outra, então ficam à parte e não geram aviso de falha.`)+
-tb(['Drone','Voos','ha','% por voo','ha/bateria'],G.map(g=>[esc(g.l),g.m.n,f1(g.m.ha),g.m.nW?f1(g.m.pv)+'%':'—',g.m.hb?f1(g.m.hb):'—']))+
-`<details><summary>Ver por dia (últimos ${dias.length} dia(s))</summary>${tb(['Dia','Voos','ha','% por voo'],rows)}</details>`)}
-function vBt(d){const c=bcfg(),TA=E0.tudo().F,reg=regBat(TA),nm=b=>(b.ap||'').trim()||'Bateria '+b.n;
-const last={};TA.forEach(v=>{if(v.bsn&&tk(v)>(last[v.bsn]||''))last[v.bsn]=tk(v)});
-const by={};d.F.forEach(v=>{if(v.bsn)(by[v.bsn]=by[v.bsn]||[]).push(v)});
-const items=reg.filter(b=>by[b.sn]).map(b=>({b,m:bm(by[b.sn])}));items.forEach(x=>x.e=evBat(x.b,x.m,items,c));
-items.sort((x,y)=>y.e.lv-x.e.lv||x.b.n-y.b.n);
-const cnt=[0,1,2,3].map(l=>items.filter(x=>x.e.lv==l).length),drs=[...new Set(TA.filter(v=>v.bsn).map(v=>v.ac).filter(Boolean))];
-const num=(k,l)=>`<label>${l}<input inputmode="decimal" value="${c[k]}" onchange="maisBc('${k}',this.value)"></label>`;
-let h='';
-if(!items.length)h+=sec('Baterias',`<div class="em">Nenhum voo com número de série de bateria neste período.<br>Reimporte a planilha do Smart Farm no card Voos e, na aplicação, abra Vincular voos e confirme para trazer a coluna Battery SN dos voos já vinculados.</div>`);
-else{h+=`<div class="kp"><div>Baterias<b>${items.length}</b></div><div>Voos com série<b>${items.reduce((s,x)=>s+x.m.n,0)}</b></div><div>Atenção<b>${cnt[2]}</b></div><div>Alerta<b>${cnt[3]}</b></div></div>`;
- h+=`<div class="sum">${cnt[3]?`${cnt[3]} bateria(s) em alerta${cnt[2]?` e ${cnt[2]} em atenção`:''}. Veja os motivos abaixo.`:cnt[2]?`${cnt[2]} bateria(s) em atenção. Vale ficar de olho.`:cnt[1]?'Nenhum problema encontrado nas baterias avaliadas.':'Ainda há poucos voos com nível de bateria para avaliar.'}</div>`;
- h+=items.map(({b,m,e})=>{const i=reg.indexOf(b),L=BL[e.lv],l=last[b.sn]||'',dk=Object.keys(m.D).sort().reverse().slice(0,30);
- return `<div class="rc"><div class="rt"><b>${esc(nm(b))}</b><span class="bd ${L[0]}">${L[1]}</span></div><div class="rm">Série ${esc(b.sn)} · ${esc(b.ac||'drone não informado')}</div>
-<div class="rn"><span><b>${m.n}</b> voo(s)</span><span><b>${f1(m.ha)}</b> ha</span><span><b>${m.nW?f1(m.pv)+'%':'—'}</b> por voo</span><span><b>${m.hb?f1(m.hb):'—'}</b> ha/bateria</span></div>
-<div class="rm">Voos por dia: média ${f1(m.mdia)} (máx. ${m.xdia}) em ${m.nd} dia(s)${l?` · última vez: ${dt(l.slice(0,10))} ${l.slice(11)}`:''}</div>
-<div style="margin-top:8px;font-size:calc(13px*var(--fs,1))">${e.R.map(x=>`<div style="margin-bottom:4px">${x.t}</div>`).join('')}</div>
-<details ${BX.has(b.sn)?'open':''} ontoggle="maisBx(${i},this.open)"><summary>Renomear e ver dias</summary><div class="gr"><label>Apelido<input value="${esc(b.ap||'')}" placeholder="Bateria ${b.n}" onchange="maisBt(${i},'ap',this.value)"></label><label>Drone<select onchange="maisBt(${i},'ac',this.value)"><option value="">—</option>${[...new Set([...drs,b.ac].filter(Boolean))].map(x=>`<option ${x==b.ac?'selected':''}>${esc(x)}</option>`).join('')}</select></label></div>
-<div style="margin-top:8px">${tb(['Dia','Voos','ha'],dk.map(k=>[dt(k),m.D[k].n,f1(m.D[k].ha)]))}</div></details></div>`}).join('');
- const fora=reg.length-items.length;if(fora>0)h+=hint(`${fora} bateria(s) do registro não tiveram voos neste período e não aparecem.`)}
-h+=vSem(d.F);
-h+=`<section><details ${BO?'open':''} ontoggle="maisBo(this.open)"><summary>Limites dos avisos</summary><div class="gr">${num('min','Mínimo de voos para avaliar')}${num('fa','Consumo acima das outras: atenção (%)')}${num('fl','Consumo acima das outras: alerta (%)')}${num('jan','Voos recentes comparados')}${num('qa','Queda de ha por bateria: atenção (%)')}${num('ql','Queda de ha por bateria: alerta (%)')}${num('nb','Nível final considerado baixo (%)')}${num('pa','Voos terminando baixo: atenção (% dos voos)')}${num('pl','Voos terminando baixo: alerta (% dos voos)')}</div><button class="s" style="width:100%;margin-top:10px" onclick="maisBc('')">Restaurar limites padrão</button>
-${hint('Consumo: % de bateria gasto por voo (nível inicial menos final), comparado com a média das outras baterias do mesmo drone. Queda de ha: hectares por bateria cheia nos voos recentes contra os anteriores da mesma bateria. Nível final: parte dos voos que terminam com a bateria baixa. Mudar de terreno ou de estilo de voo também altera esses números, então use os avisos como pista, não como sentença.')}</details></section>`;
-return h}
-function view(){const d=E0.dados(),[FR,TO]=E0.rg();
-let h=`<section style="padding:12px"><div class="gr"><label>De<input type="date" value="${FR}" onchange="estP('FR',this.value)"></label><label>Até<input type="date" value="${TO}" onchange="estP('TO',this.value)"></label></div><div class="qk"><button class="s" onclick="estQ('mes')">Este mês</button><button class="s" onclick="estQ('')">Todo o período</button></div>
-<label>Análise<select onchange="maisS(this.value)">${[['faz','Cliente'],['dr','Drones e pilotos'],['bat','Paradas e baterias'],['bt','Baterias'],['hor','Horário, cultura e clima'],['meta','Meta diária']].map(([k,l])=>`<option value="${k}" ${k==MS?'selected':''}>${l}</option>`).join('')}</select></label></section>`;
-if(!d.T.n)return h+'<div class="em">Nenhum voo no período.<br>Importe os voos no card Voos (aba Relatório) e vincule-os a uma aplicação.</div>';
-return h+({faz:vFaz,dr:vDr,bat:vBat,bt:vBt,hor:vHor,meta:vMeta}[MS])(d)}
-window.maisS=k=>{MS=k;estV('mais')};window.maisG=k=>{MG=k;estV('mais')};
-const sv=()=>{cfgDirty();dbs('co',S.C)};
-window.maisClima=(k,v)=>{S.C.clima=S.C.clima||{};if(v)S.C.clima[k]=v;else delete S.C.clima[k];sv();estV('mais')};
-window.maisMeta=v=>{const x=n(v);S.C.meta=x>0?x:0;sv();estV('mais')};
-window.maisBt=(i,k,v)=>{const b=(S.C.bat||[])[i];if(!b)return;b[k]=String(v).trim();sv();estV('mais')};
-window.maisBx=(i,o)=>{const b=(S.C.bat||[])[i];if(!b)return;o?BX.add(b.sn):BX.delete(b.sn)};
-window.maisBo=o=>{BO=o?1:0};
-window.maisBc=(k,v)=>{if(!k){delete S.C.batc;sv();estV('mais');return}let x=parseFloat(String(v).replace(',','.'));if(isNaN(x)||x<0)return;if(k=='min'||k=='jan')x=Math.max(1,Math.round(x));S.C.batc=S.C.batc||{};S.C.batc[k]=x;sv();estV('mais')};
-window._mais={view,regBat,bm,evBat,bcfg};
-})();
-</script>
-<script>
-/* ---------- Parte 5: aba Análise simplificada (cards, sem dinheiro) ---------- */
-(()=>{
-if(!window._est||!window._mais||!window._mais.bm)return;
-const E0=window._est,M=window._mais;
-const f1=v=>fmt(v||0),pl=(x,a,b)=>x+' '+(x==1?a:b);
-const tm=s=>{const p=String(s||'').split(':');return(+p[0]||0)*60+(+p[1]||0)};
-const hh=m=>{const r=Math.round(m||0);return Math.floor(r/60)+'h'+String(r%60).padStart(2,'0')};
-const nz=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
-const av=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:0;
-const NM={cm:'Comum',cp:'Lento',mid:'Intermediário',sol:'Sólidos'};
-let PER='mes',OP=new Set(),ADV=0;
-document.head.insertAdjacentHTML('beforeend',``);
-/* ----- período ----- */
-function rng(){const t=new Date(),y=t.getFullYear(),m=t.getMonth();
-if(PER=='hoje'){const d=ymd(t);return[d,d]}
-if(PER=='mes')return[ymd(new Date(y,m,1)),ymd(new Date(y,m+1,0))];
-if(PER=='ant')return[ymd(new Date(y,m-1,1)),ymd(new Date(y,m,0))];
-return['','']}
-const perTxt=()=>{const[a,b]=rng();if(PER=='tudo')return'Todos os voos';if(PER=='hoje')return dt(a);return dt(a)+' a '+dt(b)};
-/* ----- cálculos (mesmas fórmulas da análise anterior) ----- */
-function agg(L){const a={n:0,ha:0,min:0,gap:0,ng:0,vol:0,lh:0,vel:[],fx:[],al:[],d:new Set()};
-L.forEach(v=>{a.n++;a.ha+=v.ha;a.min+=v.min;if(v.gap!=null){a.gap+=v.gap;a.ng++}if(v.kind=='liq'){a.vol+=v.vol;a.lh+=v.ha}if(v.vel>0)a.vel.push(v.vel);if(v.fx>0)a.fx.push(v.fx);if(v.alt>0)a.al.push(v.alt);a.d.add(v.d)});
-a.h=(a.min+a.gap)/60;a.rate=a.h?a.ha/a.h:0;a.gm=a.ng?a.gap/a.ng:0;a.lha=a.lh?a.vol/a.lh:0;return a}
-function grp(L,fn){const G={};L.forEach(v=>{const nm=fn(v);if(nm==null)return;const k=nz(nm)||'_';(G[k]=G[k]||{l:nm,L:[]}).L.push(v)});
-return Object.values(G).map(g=>({l:g.l,L:g.L,a:agg(g.L)})).sort((x,y)=>y.a.ha-x.a.ha)}
-function equipe(F,p){const dd={};let ha=0,mn=0;F.forEach(v=>{ha+=v.ha;(dd[v.d]=dd[v.d]||[]).push([tm(v.ini),tm(v.fim)])});
-Object.values(dd).forEach(a=>{a.sort((x,y)=>x[0]-y[0]);let c=a[0].slice();for(const x of a.slice(1)){if(x[0]-c[1]<=p)c[1]=Math.max(c[1],x[1]);else{mn+=c[1]-c[0];c=x.slice()}}mn+=c[1]-c[0]});return mn>0?ha/(mn/60):0}
-function bats(F,TA){const c=M.bcfg(),reg=M.regBat(TA),by={};
-F.forEach(v=>{if(v.bsn)(by[v.bsn]=by[v.bsn]||[]).push(v)});
-const items=reg.filter(b=>by[b.sn]).map(b=>({b,m:M.bm(by[b.sn])}));items.forEach(x=>x.e=M.evBat(x.b,x.m,items,c));
-return{items,sem:F.filter(v=>!v.bsn).length}}
-function model(){const d=E0.tudo(),[a,b]=rng(),F=d.F.filter(v=>(!a||v.d>=a)&&(!b||v.d<=b)),T=agg(F),S={};
-['cm','cp','mid','sol'].forEach(k=>S[k]=agg(F.filter(v=>v.st==k)));
-const days={};F.forEach(v=>(days[v.d]=days[v.d]||{L:[]}).L.push(v));const dk=Object.keys(days).sort();dk.forEach(k=>days[k].a=agg(days[k].L));
-const bt=bats(F,d.F),cnt=[0,1,2,3].map(l=>bt.items.filter(x=>x.e.lv==l).length);let cls,txt;
-if(cnt[3]){cls='pe';txt=pl(cnt[3],'bateria em alerta','baterias em alerta')+(cnt[2]?' e '+cnt[2]+' em atenção':'')}
-else if(cnt[2]){cls='pa';txt=pl(cnt[2],'bateria em atenção','baterias em atenção')}
-else if(cnt[1]){cls='ok';txt='Baterias sem alertas'}
-else{cls='gy';txt=bt.items.length?'Poucos voos para avaliar':'Sem dados de bateria'}
-const al=bt.items.filter(x=>x.e.lv>=2).sort((x,y)=>y.e.lv-x.e.lv).map(x=>({n:(x.b.ap||'').trim()||'Bateria '+x.b.n,lv:x.e.lv,ac:x.b.ac||'',R:x.e.R.filter(r=>r.lv>=2).map(r=>r.t)}));
-const tt=T.min+T.gap;
-return{F,T,S,days,dk,eq:equipe(F,d.c.pausa),dr:grp(F,v=>(v.ac||'').trim()||'Sem nome'),pil:grp(F,v=>(v.pil||'').trim()||null),bt,cnt,bw:{cls,txt,al},pct:tt?Math.round(T.gap/tt*100):0,per:perTxt()}}
-/* ----- tela ----- */
-const row=(l,v)=>`<div class="an-row"><span>${l}</span><b>${v}</b></div>`;
-const st=(l,v,u,hl)=>`<div class="an-s${hl?' hl':''}"><span>${l}</span><b>${v}${u?' <small>'+u+'</small>':''}</b></div>`;
-const card=(k,t,top,det)=>`<div class="an-c"><h3 class="an-t">${t}</h3>${top}<div class="an-det" id="an_d_${k}" ${OP.has(k)?'':'hidden'}>${det}</div><button class="s an-m" id="an_b_${k}" onclick="anTg('${k}')">${OP.has(k)?'Ocultar detalhes':'Ver detalhes'}</button></div>`;
-function cProd(m){const T=m.T,best=m.dk.reduce((b,k)=>!b||m.days[k].a.ha>m.days[b].a.ha?k:b,'');
-const top=`<div class="an-g">${st('Hectares',f1(T.ha),'ha')}${st('Voos',T.n)}${st('Horas de drone',hh(T.h*60))}${st('Equipe toda',f1(m.eq),'ha/h',1)}</div>`;
-const det=row('Dias de voo',m.dk.length)+row('Média por dia',f1(T.ha/(m.dk.length||1))+' ha')+row('Média por drone',f1(T.rate)+' ha/h')+row('Área por voo',f1(T.ha/(T.n||1))+' ha')+(best?row('Melhor dia',dt(best)+' · '+f1(m.days[best].a.ha)+' ha'):'')+
-`<div class="an-h">Por dia</div>`+m.dk.slice().reverse().slice(0,10).map(k=>{const a=m.days[k].a;return row(dt(k),f1(a.ha)+' ha · '+f1(a.rate)+' ha/h')}).join('');
-return card('prod','Produção',top,det)}
-function cDr(m){const D=m.dr;
-const top=`<div class="an-l">${D.slice(0,4).map(d=>`<div class="an-d"><div class="an-dn">${esc(d.l)}</div><div class="an-d3"><div><b>${f1(d.a.ha)}</b><span>ha</span></div><div><b>${d.a.n}</b><span>voos</span></div><div><b>${f1(d.a.rate)}</b><span>ha/h</span></div></div></div>`).join('')}</div>`;
-let det='';
-if(D.length>4)det+=`<div class="an-h">Outros drones</div>`+D.slice(4).map(d=>row(esc(d.l),f1(d.a.ha)+' ha · '+pl(d.a.n,'voo','voos')+' · '+f1(d.a.rate)+' ha/h')).join('');
-det+=`<div class="an-h">Comum x lento (ha/h)</div>`+D.map(d=>{const c=agg(d.L.filter(v=>v.st=='cm')),l=agg(d.L.filter(v=>v.st=='cp'));return row(esc(d.l),'Comum '+(c.n?f1(c.rate):'—')+' · Lento '+(l.n?f1(l.rate):'—'))}).join('');
-if(m.pil.length)det+=`<div class="an-h">Por piloto</div>`+m.pil.map(p=>row(esc(p.l),f1(p.a.ha)+' ha · '+f1(p.a.rate)+' ha/h')).join('');
-return card('dr','Por drone',top,det)}
-function cEst(m){const S=m.S,T=m.T,e=k=>{const s=S[k];return `<div class="an-s"><span>${NM[k]}</span><b>${s.n?f1(s.rate):'—'}<small> ha/h</small></b><div class="an-sub"><b>${f1(s.ha)}</b> ha · ${pl(s.n,'voo','voos')}</div></div>`};
-const top=`<div class="an-g">${e('cm')}${e('cp')}</div>`;
-let det=row('Área em voo lento',(T.ha?Math.round(S.cp.ha/T.ha*100):0)+'%');
-const ou=['mid','sol'].filter(k=>S[k].n);
-if(ou.length)det+=`<div class="an-h">Outros voos</div>`+ou.map(k=>row(NM[k],f1(S[k].ha)+' ha · '+f1(S[k].rate)+' ha/h')).join('');
-det+=`<div class="an-h">Médias por estilo</div>`+['cm','cp','mid','sol'].filter(k=>S[k].n).map(k=>{const s=S[k],p=[];if(k!='sol'&&s.lha)p.push(f1(s.lha)+' L/ha');if(s.vel.length)p.push(f1(av(s.vel))+' km/h');if(s.fx.length)p.push(f1(av(s.fx))+' m faixa');if(s.al.length)p.push(f1(av(s.al))+' m altura');return row(NM[k],p.join(' · ')||'—')}).join('');
-return card('est','Estilo de voo',top,det)}
-function cBat(m){const T=m.T,w=m.bw,bt=m.bt;
-const top=`<div class="an-w ${w.cls}">${w.txt}</div><div class="an-g">${st('Parada média',f1(T.gm),'min')}${st('Tempo parado',hh(T.gap))}</div>`;
-let det=row('Paradas',T.ng)+row('Do tempo total',m.pct+'%');
-if(w.al.length)det+=`<div class="an-h">Baterias para olhar</div>`+w.al.map(x=>`<div class="an-bt"><b>${esc(x.n)}</b><span class="an-b ${x.lv==3?'pe':'pa'}">${x.lv==3?'Alerta':'Atenção'}</span>${x.ac?`<p>${esc(x.ac)}</p>`:''}<p>${x.R.map(esc).join('<br>')}</p></div>`).join('');
-else if(bt.items.length)det+=row('Baterias avaliadas',bt.items.length);
-if(bt.sem)det+=`<p class="hint">${pl(bt.sem,'voo sem série de bateria','voos sem série de bateria')}. Não entram nos avisos.</p>`;
-return card('bat','Baterias e paradas',top,det)}
-function adv(){const c=E0.cfg(),b=M.bcfg(),
-I=(p,l,v)=>`<label>${l}<input inputmode="decimal" value="${v}" onchange="anSet('${p}',this.value)"></label>`,
-B=(k,l)=>`<label>${l}<input inputmode="decimal" value="${b[k]}" onchange="anBc('${k}',this.value)"></label>`;
-return `<div class="an-c an-adv"><details ${ADV?'open':''} ontoggle="anAdv(this.open)"><summary>Ajustes avançados</summary>
-<div class="an-h">Voo comum</div><div class="gr">${I('cm.fx','Faixa mínima (m)',c.cm.fx)}${I('cm.vmin','Vel. mínima (km/h)',c.cm.vmin)}${I('cm.vmax','Vel. máxima (km/h)',c.cm.vmax)}${I('cm.al','Altura máxima (m)',c.cm.al)}</div>
-<div class="an-h">Voo lento</div><div class="gr">${I('cp.c','Calda mínima (L/ha)',c.cp.c)}${I('cp.fx','Faixa máxima (m)',c.cp.fx)}${I('cp.v','Vel. abaixo de (km/h)',c.cp.v)}</div>
-<p class="hint">Cada voo é comum ou lento se cumprir 2 de 3 critérios.</p>
-<div class="an-h">Paradas</div><div class="gr">${I('pausa','Parada máxima contada (min)',c.pausa)}</div>
-<div class="an-h">Avisos de bateria</div><div class="gr">${B('min','Mínimo de voos')}${B('jan','Voos recentes')}${B('fa','Consumo maior: atenção (%)')}${B('fl','Consumo maior: alerta (%)')}${B('qa','Queda de ha: atenção (%)')}${B('ql','Queda de ha: alerta (%)')}${B('nb','Nível final baixo (%)')}${B('pa','Terminam baixo: atenção (%)')}${B('pl','Terminam baixo: alerta (%)')}</div>
-<button class="s" style="width:100%;margin-top:12px;min-height:46px" onclick="anRst()">Restaurar padrões</button></details></div>`}
-function html(){const m=model();
-let h=`<div class="qk an-seg">${[['hoje','Hoje'],['mes','Este mês'],['ant','Mês passado'],['tudo','Tudo']].map(([k,l])=>`<button class="s ${PER==k?'on':''}" onclick="anPer('${k}')">${l}</button>`).join('')}</div><p class="an-per">${m.per}</p>`;
-if(!m.T.n)h+='<div class="em">Nenhum voo neste período.<br>Importe os voos no card Voos (aba Relatório) e vincule-os a uma aplicação.</div>';
-else h+=cProd(m)+cDr(m)+cEst(m)+cBat(m)+`<button style="width:100%;margin-bottom:12px;min-height:48px" onclick="anPDF()">Gerar PDF do resumo</button>`;
-return h+adv()}
-function draw(){const el=document.getElementById('p_n');if(!el)return;
-try{el.innerHTML=html()}catch(e){console.error(e);el.innerHTML='<div class="em">Não foi possível montar a análise.</div>'}}
-const keep=fn=>{const y=window.pageYOffset;fn();window.scrollTo(0,y)};
-const sv=()=>{cfgDirty();dbs('co',S.C)};
-window.anPer=p=>{PER=p;draw()};
-window.anTg=k=>{const d=document.getElementById('an_d_'+k),b=document.getElementById('an_b_'+k);if(!d)return;const o=d.hidden;d.hidden=!o;o?OP.add(k):OP.delete(k);b.textContent=o?'Ocultar detalhes':'Ver detalhes'};
-window.anAdv=o=>{ADV=o?1:0};
-window.anSet=(p,v)=>{const x=parseFloat(String(v).replace(',','.'));if(isNaN(x)||x<0)return;S.C.estilos=S.C.estilos||{};const[a,b]=p.split('.');if(b){S.C.estilos[a]=S.C.estilos[a]||{};S.C.estilos[a][b]=x}else S.C.estilos[a]=x;sv();keep(draw)};
-window.anBc=(k,v)=>{let x=parseFloat(String(v).replace(',','.'));if(isNaN(x)||x<0)return;if(k=='min'||k=='jan')x=Math.max(1,Math.round(x));S.C.batc=S.C.batc||{};S.C.batc[k]=x;sv();keep(draw)};
-window.anRst=()=>{if(!confirm('Restaurar os limites padrão?'))return;delete S.C.estilos;delete S.C.batc;sv();keep(draw)};
-const _g=window.go;window.go=async function(t){const r=await _g.apply(this,arguments);if(t=='n')draw();return r};
-/* ----- PDF do resumo (cards, sem dinheiro) ----- */
-function pages(m){const AW=794,AH=1123,k=2,X=36,CW=AW-2*X,GAP=12,HW=(CW-GAP)/2,J=[],T=m.T,CO={pe:'#a8281c',pa:'#8a5a00',ok:'#1d6b3a',gy:GY};let cv,g,y;
-const t=(s,x,yy,sz,col,wt,al,mw)=>{g.font=`${wt||'normal'} ${sz}px ${FN}`;g.fillStyle=col;g.textAlign=al||'left';g.fillText(String(s),x,yy,mw||1e4)};
-const fin=()=>{const u=atob(cv.toDataURL('image/jpeg',.92).split(',')[1]),jp=new Uint8Array(u.length);for(let i=0;i<u.length;i++)jp[i]=u.charCodeAt(i);J.push({width:cv.width,height:cv.height,jp});cv.width=cv.height=0};
-const np=()=>{if(cv)fin();cv=document.createElement('canvas');cv.width=AW*k;cv.height=AH*k;g=cv.getContext('2d');g.scale(k,k);g.fillStyle='#fff';g.fillRect(0,0,AW,AH);g.fillStyle=GR;g.fillRect(0,0,AW,8);g.fillStyle=RP_ACC;g.fillRect(0,8,AW,3);g.textBaseline='top';y=36};
-const need=h=>{if(y+h>AH-40)np()};
-const rr=(x,yy,w,h,r,c)=>{g.beginPath();g.roundRect?g.roundRect(x,yy,w,h,r):g.rect(x,yy,w,h);g.fillStyle=c;g.fill()};
-const box=(x,yy,w,h)=>{rr(x,yy,w,h,14,BD);rr(x+1.5,yy+1.5,w-3,h-3,13,'#fff')};
-const wrap=(s,w,sz)=>{g.font=`${sz}px ${FN}`;const o=[];let l='';String(s).split(' ').forEach(wd=>{const z=l?l+' '+wd:wd;if(g.measureText(z).width>w&&l){o.push(l);l=wd}else l=z});o.push(l);return o};
-const sec=s=>{need(48);t(s.toUpperCase(),X,y,14,GR,'bold');y+=26};
-const grid=(L,h,fn)=>{L.forEach((d,i)=>{if(i%2==0)need(h+GAP);fn(X+(i%2)*(HW+GAP),y,HW,d);if(i%2==1||i==L.length-1)y+=h+GAP})};
-const tile=(x,yy,w,h,lab,val,hl)=>{rr(x,yy,w,h,10,hl?GR:LT);t(lab,x+12,yy+12,12,hl?RP_MUT:GY,'bold',undefined,w-20);t(val,x+12,yy+36,24,hl?'#fff':GR,'bold',undefined,w-20)};
-np();
-y=brand(g,AW,X,S.C,'RESUMO DA ANÁLISE','Drone agrícola',null)+20;
-t(['Período: '+m.per,'Gerado em '+new Date().toLocaleDateString('pt-BR')].filter(Boolean).join('  ·  '),X,y,14,GY,undefined,undefined,CW);y+=34;
-sec('Produção');need(150);box(X,y,CW,138);
-const tw=(CW-32-30)/4;[['HECTARES',f1(T.ha)+' ha',0],['VOOS',String(T.n),0],['HORAS DE DRONE',hh(T.h*60),0],['EQUIPE TODA',f1(m.eq)+' ha/h',1]].forEach((q,i)=>tile(X+16+i*(tw+10),y+16,tw,76,q[0],q[1],q[2]));
-t(pl(m.dk.length,'dia','dias')+' de voo  ·  média por drone '+f1(T.rate)+' ha/h',X+16,y+106,13,GY,undefined,undefined,CW-32);y+=138+GAP+8;
-sec('Por drone');
-grid(m.dr.slice(0,12),104,(x,yy,w,d)=>{box(x,yy,w,104);t(d.l,x+14,yy+12,17,RP_TX,'bold',undefined,w-28);const cw=(w-28)/3;
-[[f1(d.a.ha),'ha'],[String(d.a.n),'voos'],[f1(d.a.rate),'ha/h']].forEach((q,i)=>{t(q[0],x+14+i*cw,yy+44,22,GR,'bold',undefined,cw-6);t(q[1],x+14+i*cw,yy+76,12,GY)})});
-y+=8;
-const ES=['cm','cp','mid','sol'].filter(q=>m.S[q].n);
-if(ES.length){sec('Estilo de voo');
-grid(ES.map(q=>({k:q,s:m.S[q]})),112,(x,yy,w,d)=>{box(x,yy,w,112);t(NM[d.k].toUpperCase(),x+14,yy+14,13,GY,'bold',undefined,w-28);t(f1(d.s.rate)+' ha/h',x+14,yy+38,28,GR,'bold',undefined,w-28);t(f1(d.s.ha)+' ha  ·  '+pl(d.s.n,'voo','voos'),x+14,yy+80,14,GY,undefined,undefined,w-28)});y+=8}
-sec('Baterias e paradas');need(130);
-box(X,y,HW,118);t('PARADA MÉDIA',X+14,y+14,12,GY,'bold');t(f1(T.gm)+' min',X+14,y+38,30,GR,'bold',undefined,HW-28);t(pl(T.ng,'parada','paradas')+'  ·  '+m.pct+'% do tempo',X+14,y+88,13,GY,undefined,undefined,HW-28);
-box(X+HW+GAP,y,HW,118);t('BATERIAS',X+HW+GAP+14,y+14,12,GY,'bold');wrap(m.bw.txt,HW-28,19).slice(0,3).forEach((l,i)=>t(l,X+HW+GAP+14,y+38+i*25,19,CO[m.bw.cls],'bold',undefined,HW-28));
-y+=118+GAP;
-if(m.bw.al.length)grid(m.bw.al.slice(0,6),124,(x,yy,w,d)=>{box(x,yy,w,124);t(d.n,x+14,yy+12,16,RP_TX,'bold',undefined,w-28);t((d.lv==3?'Alerta':'Atenção')+(d.ac?'  ·  '+d.ac:''),x+14,yy+36,13,CO[d.lv==3?'pe':'pa'],'bold',undefined,w-28);
-wrap(d.R[0]||'',w-28,12).slice(0,4).forEach((l,i)=>t(l,x+14,yy+58+i*16,12,RP_TX,undefined,undefined,w-28))});
-y+=8;
-const ls=wrap('ha/h inclui as paradas. Equipe toda: hectares divididos pelo tempo real do grupo, com drones voando juntos contando uma vez. Comum e lento seguem os limites dos ajustes. Parada: intervalo entre dois voos do mesmo drone no mesmo dia.',CW-32,13),nh=ls.length*19+48;
-need(nh+10);box(X,y,CW,nh);t('COMO LER',X+16,y+14,12,GY,'bold');ls.forEach((l,i)=>t(l,X+16,y+36+i*19,13,RP_TX));y+=nh;
-fin();return J}
-window.anPDF=async()=>{const m=model();if(!m.T.n){toast('Sem voos no período');return}busy('Gerando PDF…');await tick();await ldLogo();
-try{GD='rel';const J=pages(m);OUT={kind:'pdf',pages:J.length,files:[{blob:mkpdf(J,595,842),name:'Resumo_analise_'+today()+'.pdf'}]}}catch(e){busy();alert('Erro ao gerar o PDF: '+e.message);return}busy();showOut()};
 })();
 </script>
 
